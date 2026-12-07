@@ -12,11 +12,64 @@ Transform2Shape is an AI-powered image-to-3D model generation platform. It combi
 - **`backend/`**: Python, FastAPI, Pydantic v2, SQLAlchemy (SQLite), OpenCV, rembg (`u2net`), Trimesh, PyTorch, TripoSR & Stable Fast 3D (SF3D) service isolation
 - **`docs/`**: Technical notes, TripoSR setup, and limitations documentation
 
-### Core AI Pipeline
+### System Architecture
 
+```mermaid
+flowchart TB
+    subgraph Client["Frontend (React + TypeScript + Three.js)"]
+        UI["Landing / Studio / Creations Pages"]
+        Viewer["ModelViewer (React Three Fiber + Drei)"]
+        Poll["useJobPolling & API Client"]
+    end
+
+    subgraph API["FastAPI Backend (Single-Origin Server)"]
+        Routes["API Routes: /api/upload, /api/generate, /api/status, /api/models, /api/export, /api/capabilities"]
+        JM["Background Job Manager (job_manager.py)"]
+        Val["Image Validation (image_validation.py)"]
+        Pre["OpenCV Preprocess + U2-Net rembg"]
+        Sel{"select_reconstruction_backend()"}
+        Tripo["TripoSRService (CUDA / CPU + marching cubes)"]
+        SF3D["SF3DService (bfloat16 CUDA + UV texture baker)"]
+        Mesh["Mesh Validation & Normalization (Trimesh)"]
+        Exp["Export Service (GLB / OBJ / STL)"]
+    end
+
+    subgraph Data["Persistence & Local Storage"]
+        DB[("SQLite (transform2shape.db)")]
+        Store["storage/uploads & storage/outputs"]
+    end
+
+    UI --> Poll --> Routes
+    Routes --> Val --> Store
+    Routes --> JM
+    JM --> Pre --> Sel
+    Sel -->|"auto fallback / triposr"| Tripo
+    Sel -->|"sf3d available"| SF3D
+    Tripo --> Mesh
+    SF3D --> Mesh
+    Mesh --> Store
+    Mesh --> DB
+    Routes --> Exp --> Viewer
 ```
-UPLOAD IMAGE → PREPROCESS (OpenCV) → FOREGROUND SEGMENTATION (U²-Net / rembg) → 3D RECONSTRUCTION (SF3D / TripoSR) → MESH VALIDATION & NORMALIZATION (Trimesh) → INTERACTIVE 3D PREVIEW → EXPORT (GLB / OBJ / STL)
+
+### End-to-End Reconstruction Pipeline
+
+```mermaid
+flowchart LR
+    A["1. Upload Image (/api/upload)"] --> B["2. OpenCV Preprocess"]
+    B --> C["3. U2-Net Background Removal (rembg)"]
+    C --> D["4. 3D Reconstruction (SF3D or TripoSR)"]
+    D --> E["5. Mesh Validation & Normalization (Trimesh)"]
+    E --> F["6. SQLite Persistence & 3D Preview"]
+    F --> G["7. Export (/api/export: GLB / OBJ / STL)"]
 ```
+
+1. **Upload & Validation (`/api/upload`):** Validates image format, size (`MAX_UPLOAD_MB`), and dimensions, then stores the original file in `backend/storage/uploads/` and records an `UploadedImage` row in SQLite.
+2. **Job Queueing (`/api/generate`):** Creates a `GenerationJob` (`QUEUED`) and dispatches `run_generation_job` asynchronously while the frontend polls `/api/status/{job_id}`.
+3. **Preprocessing (`PREPROCESSING`):** `opencv_preprocess.py` normalizes the image; if background removal is enabled, `background_removal.py` runs `rembg` (`u2net`) to produce a transparent RGBA PNG.
+4. **AI 3D Reconstruction (`GENERATING`):** `select_reconstruction_backend()` routes to `SF3DService` (`stabilityai/stable-fast-3d`) when available or `TripoSRService` (`stabilityai/TripoSR` with `draft` / `standard` / `high` presets) to produce a raw `.glb` mesh.
+5. **Post-processing & Validation (`POSTPROCESSING`):** `mesh_stats.py` loads the mesh in `Trimesh`, normalizes geometry, checks finite vertices, non-empty surface, watertightness, and face winding, and saves `model.glb` in `backend/storage/outputs/{model_id}/`.
+6. **Preview & Export (`/api/models/{id}`, `/api/export/{id}/{format}`):** The Three.js `ModelViewer` renders the normalized `.glb`, and `export_service.py` serves on-demand downloads in **GLB**, **OBJ**, or **STL**.
 
 ---
 
