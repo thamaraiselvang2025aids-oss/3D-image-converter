@@ -52,14 +52,14 @@ export default function ProductDemo() {
   return (
     <motion.section
       id="product-demo"
-      className="relative py-24 sm:py-32"
+      className="relative py-12 sm:py-16"
       initial={reducedMotion ? false : { opacity: 0, y: 18 }}
       whileInView={reducedMotion ? undefined : { opacity: 1, y: 0 }}
       viewport={{ once: true, amount: 0.08 }}
       transition={{ duration: 0.55, ease: "easeOut" }}
     >
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div className="max-w-2xl mb-14">
+        <div className="max-w-2xl mb-8">
           <p className="text-xs font-mono uppercase tracking-[0.2em] text-cyan-300 mb-3">
             Interactive Transformation
           </p>

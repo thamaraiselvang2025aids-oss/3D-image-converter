@@ -72,11 +72,11 @@ export default function Navbar() {
           <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-slate-300">
             <Link
               to="/product"
-              aria-current={location.pathname === "/product" ? "page" : undefined}
-              className={`relative hover:text-white transition-colors ${location.pathname === "/product" ? "text-white" : ""}`}
+              aria-current={location.pathname === "/product" || location.pathname === "/features" ? "page" : undefined}
+              className={`relative hover:text-white transition-colors ${location.pathname === "/product" || location.pathname === "/features" ? "text-white" : ""}`}
             >
-              Product
-              {location.pathname === "/product" && <motion.span layoutId="active-nav" className="absolute -bottom-[22px] left-0 right-0 h-0.5 rounded-full bg-gradient-to-r from-violet-400 to-cyan-300" />}
+              Product & Features
+              {(location.pathname === "/product" || location.pathname === "/features") && <motion.span layoutId="active-nav" className="absolute -bottom-[22px] left-0 right-0 h-0.5 rounded-full bg-gradient-to-r from-violet-400 to-cyan-300" />}
             </Link>
             <Link
               to="/how-it-works"
@@ -87,14 +87,6 @@ export default function Navbar() {
             >
               How It Works
               {location.pathname === "/how-it-works" && <motion.span layoutId="active-nav" className="absolute -bottom-[22px] left-0 right-0 h-0.5 rounded-full bg-gradient-to-r from-violet-400 to-cyan-300" />}
-            </Link>
-            <Link
-              to="/features"
-              aria-current={location.pathname === "/features" ? "page" : undefined}
-              className={`relative hover:text-white transition-colors ${location.pathname === "/features" ? "text-white" : ""}`}
-            >
-              Features
-              {location.pathname === "/features" && <motion.span layoutId="active-nav" className="absolute -bottom-[22px] left-0 right-0 h-0.5 rounded-full bg-gradient-to-r from-violet-400 to-cyan-300" />}
             </Link>
             <Link
               to="/showcase"
@@ -156,13 +148,10 @@ export default function Navbar() {
           >
           <div className="space-y-3">
             <Link to="/product" className="block py-2 text-sm text-slate-300 hover:text-white">
-              Product
+              Product & Features
             </Link>
             <Link to="/how-it-works" className="block py-2 text-sm text-slate-300 hover:text-white">
               How It Works
-            </Link>
-            <Link to="/features" className="block py-2 text-sm text-slate-300 hover:text-white">
-              Features
             </Link>
             <Link to="/showcase" className="block py-2 text-sm text-slate-300 hover:text-white">
               Showcase

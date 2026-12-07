@@ -1,12 +1,17 @@
 interface PageBackdropProps {
   src?: string;
+  fixed?: boolean;
 }
 
 export default function PageBackdrop({
   src = "/neon-aurora-particle-mesh.png",
+  fixed = true,
 }: PageBackdropProps) {
   return (
-    <div aria-hidden="true" className="fixed inset-0 z-0 overflow-hidden bg-[#07080d]">
+    <div
+      aria-hidden="true"
+      className={`${fixed ? "fixed" : "absolute"} inset-0 z-0 overflow-hidden bg-[#07080d]`}
+    >
       <img
         src={src}
         alt=""

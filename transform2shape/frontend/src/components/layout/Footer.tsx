@@ -14,11 +14,11 @@ export default function Footer() {
           </div>
 
           <div className="space-y-3">
-            <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-300">Product</h4>
+            <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-300">Product & Features</h4>
             <ul className="space-y-2.5 text-sm text-slate-400">
               <li>
                 <Link to="/product" className="hover:text-white transition-colors">
-                  Product
+                  Product & Features
                 </Link>
               </li>
               <li>
@@ -39,11 +39,6 @@ export default function Footer() {
               <li>
                 <Link to="/how-it-works" className="hover:text-white transition-colors">
                   How It Works
-                </Link>
-              </li>
-              <li>
-                <Link to="/features" className="hover:text-white transition-colors">
-                  Features
                 </Link>
               </li>
             </ul>

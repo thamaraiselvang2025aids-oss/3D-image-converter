@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
+import { motion } from "framer-motion";
+import { CheckCircle2, LoaderCircle, WifiOff } from "lucide-react";
 import Navbar from "../components/layout/Navbar";
 import PageBackdrop from "../components/layout/PageBackdrop";
 import UploadPanel from "../components/studio/UploadPanel";
@@ -7,6 +9,7 @@ import ModelViewer from "../components/three/ModelViewer";
 import GenerationPanel from "../components/studio/GenerationPanel";
 import ModelStats from "../components/studio/ModelStats";
 import ExportPanel from "../components/studio/ExportPanel";
+import ProcessingStatus from "../components/studio/ProcessingStatus";
 import ToastContainer, { type ToastMessage } from "../components/ui/Toast";
 import {
   getCapabilities,
@@ -24,13 +27,49 @@ import type {
   SystemCapabilities,
   UploadImageResponse,
 } from "../types/generation";
+import { useReducedMotion } from "../hooks/useReducedMotion";
+
+type ModelLoadState = "idle" | "loading" | "ready" | "error";
+type ServiceState = "ready" | "checking" | "offline";
+
+function ServiceIndicator({
+  label,
+  state,
+}: {
+  label: string;
+  state: ServiceState;
+}) {
+  const StateIcon =
+    state === "ready" ? CheckCircle2 : state === "offline" ? WifiOff : LoaderCircle;
+
+  return (
+    <div
+      className="inline-flex items-center gap-2 rounded-full border border-slate-300/[0.10] bg-[#080D19]/55 px-3 py-2 text-xs text-slate-100"
+      role="status"
+      aria-label={`${label}: ${state}`}
+    >
+      <StateIcon
+        className={`h-3.5 w-3.5 shrink-0 ${
+          state === "ready"
+            ? "text-emerald-300"
+            : state === "offline"
+            ? "text-amber-300"
+            : "text-slate-400 motion-safe:animate-spin"
+        }`}
+      />
+      <span className="whitespace-nowrap">{label}</span>
+    </div>
+  );
+}
 
 export default function Studio() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [capabilities, setCapabilities] = useState<SystemCapabilities | null>(null);
+  const [backendState, setBackendState] = useState<ServiceState>("checking");
+  const [rendererState, setRendererState] = useState<ServiceState>("checking");
+  const [modelLoadState, setModelLoadState] = useState<ModelLoadState>("idle");
   const [uploadedImage, setUploadedImage] = useState<UploadImageResponse | null>(null);
   const [isUploading, setIsUploading] = useState(false);
-  const [removeBackground, setRemoveBackground] = useState(true);
   const [qualityPreset, setQualityPreset] = useState<QualityPreset>("standard");
   const [demoMode, setDemoMode] = useState(false);
   const [demoSampleId, setDemoSampleId] = useState("sculptural_vessel");
@@ -41,6 +80,15 @@ export default function Studio() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [model, setModel] = useState<ModelMetadata | null>(null);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
+  const reducedMotion = useReducedMotion();
+
+  const handleRendererStatus = useCallback((active: boolean) => {
+    setRendererState(active ? "ready" : "offline");
+  }, []);
+
+  const handleModelLoadState = useCallback((state: ModelLoadState) => {
+    setModelLoadState(state);
+  }, []);
 
   const addToast = useCallback((type: ToastMessage["type"], text: string) => {
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
@@ -54,11 +102,13 @@ export default function Studio() {
     getCapabilities()
       .then((caps) => {
         setCapabilities(caps);
+        setBackendState("ready");
         if (!caps.triposr_available && caps.demo_mode_fallback) {
           setDemoMode(true);
         }
       })
       .catch(() => {
+        setBackendState("offline");
         addToast("error", "Could not reach backend API. Ensure FastAPI is running on port 8000.");
       });
   }, [addToast]);
@@ -100,7 +150,7 @@ export default function Studio() {
     try {
       const res = await startGeneration({
         image_id: uploadedImage?.image_id,
-        remove_background: removeBackground,
+        remove_background: true,
         quality_preset: qualityPreset,
         demo_mode: demoMode,
         demo_sample_id: demoMode ? demoSampleId : undefined,
@@ -161,69 +211,136 @@ export default function Studio() {
 
   const canGenerate = demoMode || Boolean(uploadedImage);
 
+  const aiEngineState: ServiceState =
+    backendState !== "ready"
+      ? backendState
+      : capabilities?.triposr_available || capabilities?.demo_mode_fallback
+      ? "ready"
+      : "offline";
+  const aiEngineLabel =
+    backendState === "checking"
+      ? "AI Engine Checking"
+      : backendState === "offline"
+      ? "AI Engine Unavailable"
+      : capabilities?.triposr_available
+      ? "AI Engine Ready"
+      : capabilities?.demo_mode_fallback
+      ? "Demo Engine Available"
+      : "AI Engine Unavailable";
+
   return (
-    <div className="relative isolate min-h-screen text-white flex flex-col">
-      <PageBackdrop src="/neon-orbiting-cube-over-digital-terrain.png" />
+    <div className="relative isolate min-h-screen bg-[#080D19] text-white flex flex-col">
+      <PageBackdrop />
+      <div aria-hidden="true" className="fixed inset-0 z-[1] pointer-events-none bg-[#080D19]/55" />
       <Navbar />
 
-      <main className="relative z-10 flex-1 pt-20 pb-8 px-4 sm:px-6 lg:px-8 max-w-[1600px] w-full mx-auto flex flex-col gap-5">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-          <div>
-            <h1 className="font-display text-2xl font-bold tracking-tight text-white">
-              3D Creation Studio
+      <main className="relative z-10 mx-auto flex w-full max-w-[1680px] flex-1 flex-col gap-5 px-4 pb-8 pt-24 sm:px-6 lg:px-8">
+        <header className="flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
+          <div className="min-w-0">
+            <p className="mb-2 flex items-center gap-2 text-xs font-mono font-medium uppercase tracking-[0.2em] text-violet-200">
+              Creation System
+              <span className="h-px w-8 bg-gradient-to-r from-violet-300/70 to-transparent" />
+            </p>
+            <h1 className="font-display text-3xl font-semibold tracking-tight text-[#F4F5FA] sm:text-4xl">
+              3D Creation <span className="text-[#B69AFF]">Studio</span>
             </h1>
-            <p className="text-xs sm:text-sm text-slate-400">
-              Upload an object image, configure reconstruction, and inspect or export the 3D mesh.
+            <p className="mt-2 max-w-xl text-base text-[#A4AEC2]">
+              Upload an image. Initiate reconstruction. Explore another dimension.
             </p>
           </div>
-        </div>
 
-        {/* 3-Column Studio Workspace */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 flex-1">
-          <div className="lg:col-span-3">
+          <div className="flex flex-wrap gap-2 lg:justify-end">
+            <ServiceIndicator
+              label={backendState === "ready" ? "System Online" : backendState === "offline" ? "System Offline" : "Connecting"}
+              state={backendState}
+            />
+            <ServiceIndicator label={aiEngineLabel} state={aiEngineState} />
+            <ServiceIndicator
+              label={
+                rendererState === "ready"
+                  ? "3D Renderer Active"
+                  : rendererState === "offline"
+                  ? "3D Renderer Unavailable"
+                  : "3D Renderer Starting"
+              }
+              state={rendererState}
+            />
+          </div>
+        </header>
+
+        <div className="grid grid-cols-1 items-stretch gap-4 lg:grid-cols-12 xl:gap-5">
+          <motion.div
+            className="lg:col-span-3"
+            initial={reducedMotion ? false : { opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.4, ease: "easeOut" }}
+          >
             <UploadPanel
               uploadedImage={uploadedImage}
               isUploading={isUploading}
-              removeBackground={removeBackground}
-              onToggleRemoveBackground={setRemoveBackground}
               onFileSelected={handleFileSelected}
               onRemoveImage={() => setUploadedImage(null)}
               onValidationError={(msg) => addToast("error", msg)}
             />
-          </div>
+          </motion.div>
 
-          <div className="lg:col-span-6 flex flex-col gap-5">
-            <div className="flex-1">
-              <ModelViewer
-                modelUrl={model ? resolveApiUrl(model.preview_url) : null}
-                hasTextures={Boolean(model?.texture_available)}
-                isDemo={Boolean(model?.is_demo)}
-                isGenerating={isGenerating}
-                currentStage={currentStage}
-              />
-            </div>
+          <motion.div
+            className="lg:col-span-6"
+            initial={reducedMotion ? false : { opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.45, delay: reducedMotion ? 0 : 0.06, ease: "easeOut" }}
+          >
+            <ModelViewer
+              modelUrl={model ? resolveApiUrl(model.preview_url) : null}
+              hasTextures={Boolean(model?.texture_available)}
+              isDemo={Boolean(model?.is_demo)}
+              isGenerating={isGenerating}
+              currentStage={currentStage}
+              onRendererStatus={handleRendererStatus}
+              onModelLoadState={handleModelLoadState}
+            />
+          </motion.div>
+
+          <motion.div
+            className="lg:col-span-3"
+            initial={reducedMotion ? false : { opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.45, delay: reducedMotion ? 0 : 0.12, ease: "easeOut" }}
+          >
+            <GenerationPanel
+              capabilities={capabilities}
+              qualityPreset={qualityPreset}
+              onChangeQuality={setQualityPreset}
+              demoMode={demoMode}
+              onChangeDemoMode={setDemoMode}
+              demoSampleId={demoSampleId}
+              onChangeDemoSampleId={setDemoSampleId}
+              canGenerate={canGenerate}
+              isGenerating={isGenerating}
+              errorMessage={errorMessage}
+              onGenerate={handleGenerate}
+            />
+          </motion.div>
+        </div>
+
+        <div className="grid grid-cols-1 items-stretch gap-4 lg:grid-cols-12 xl:gap-5">
+          <div className="lg:col-span-3">
+            <ProcessingStatus
+              jobStatus={jobStatus}
+              currentStage={currentStage}
+              hasUploadedImage={Boolean(uploadedImage)}
+              demoMode={demoMode}
+              modelLoadState={modelLoadState}
+            />
+          </div>
+          <div className="lg:col-span-6">
             <ModelStats model={model} />
           </div>
-
-          <div className="lg:col-span-3 flex flex-col gap-5">
-            <div className="flex-1">
-              <GenerationPanel
-                capabilities={capabilities}
-                qualityPreset={qualityPreset}
-                onChangeQuality={setQualityPreset}
-                demoMode={demoMode}
-                onChangeDemoMode={setDemoMode}
-                demoSampleId={demoSampleId}
-                onChangeDemoSampleId={setDemoSampleId}
-                canGenerate={canGenerate}
-                isGenerating={isGenerating}
-                jobStatus={jobStatus}
-                currentStage={currentStage}
-                errorMessage={errorMessage}
-                onGenerate={handleGenerate}
-              />
-            </div>
-            <ExportPanel modelId={model?.id || null} />
+          <div className="lg:col-span-3">
+            <ExportPanel
+              modelId={model?.id || null}
+              supportedFormats={capabilities?.supported_export_formats ?? null}
+            />
           </div>
         </div>
       </main>
