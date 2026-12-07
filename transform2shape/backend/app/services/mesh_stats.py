@@ -102,11 +102,21 @@ def process_and_validate_mesh(raw_mesh_path: Path, output_glb_path: Path) -> Mes
     surface_area = round(float(mesh.area), 4)
     print_ready = bool(is_watertight and is_winding_consistent and is_volume)
 
+    # DFM checks: overhang faces (>45 deg downward relative to +Y) and non-manifold edges
+    face_normals = mesh.face_normals
+    overhang_mask = face_normals[:, 1] < -0.7071
+    overhang_pct = round(float(np.mean(overhang_mask) * 100.0), 2) if len(face_normals) > 0 else 0.0
+    edges_sorted = np.sort(mesh.edges, axis=1)
+    _, edge_counts = np.unique(edges_sorted, axis=0, return_counts=True)
+    non_manifold_edges = int(np.sum(edge_counts > 2))
+
     warnings: list[str] = []
     if has_open_boundaries:
         warnings.append("Mesh has open boundaries (not watertight). STL export will attempt hole-filling, but inspect before 3D printing.")
     if not is_winding_consistent:
         warnings.append("Mesh has inconsistent face winding.")
+    if non_manifold_edges > 0:
+        warnings.append(f"Mesh has {non_manifold_edges} non-manifold edge(s).")
 
     validation_status = "VALID" if not warnings else "VALID_WITH_WARNINGS"
     validation_details = {
@@ -118,6 +128,10 @@ def process_and_validate_mesh(raw_mesh_path: Path, output_glb_path: Path) -> Mes
         "surface_area": surface_area,
         "print_ready": print_ready,
         "print_ready_guaranteed": False,
+        "dfm_checks": {
+            "overhang_face_pct": overhang_pct,
+            "non_manifold_edges": non_manifold_edges,
+        },
         "geometry_checks": {
             "finite_vertices": True,
             "nonempty_surface": True,
