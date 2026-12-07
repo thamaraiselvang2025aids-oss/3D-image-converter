@@ -69,6 +69,16 @@ export interface ModelMetadata {
     is_winding_consistent?: boolean;
     has_open_boundaries?: boolean;
     print_ready_guaranteed?: boolean;
+    geometry_checks?: {
+      finite_vertices?: boolean;
+      nonempty_surface?: boolean;
+      watertight?: boolean;
+      winding_consistent?: boolean;
+    };
+    accuracy?: {
+      measured?: boolean;
+      reason?: string;
+    };
     warnings?: string[];
   };
   normalized_dimensions: NormalizedDimensions;

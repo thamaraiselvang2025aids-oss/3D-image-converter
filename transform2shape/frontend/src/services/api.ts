@@ -8,7 +8,7 @@ import type {
   UploadImageResponse,
 } from "../types/generation";
 
-const API_BASE = (import.meta.env.VITE_API_URL || "http://localhost:8000").replace(/\/$/, "");
+const API_BASE = (import.meta.env.VITE_API_URL || "").replace(/\/$/, "");
 
 export function resolveApiUrl(path: string | null | undefined): string {
   if (!path) return "";

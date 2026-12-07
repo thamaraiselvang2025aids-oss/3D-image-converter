@@ -103,9 +103,6 @@ export default function Studio() {
       .then((caps) => {
         setCapabilities(caps);
         setBackendState("ready");
-        if (!caps.triposr_available && caps.demo_mode_fallback) {
-          setDemoMode(true);
-        }
       })
       .catch(() => {
         setBackendState("offline");
@@ -209,7 +206,8 @@ export default function Studio() {
     jobStatus === "GENERATING" ||
     jobStatus === "POSTPROCESSING";
 
-  const canGenerate = demoMode || Boolean(uploadedImage);
+  const canGenerate =
+    demoMode || Boolean(uploadedImage && capabilities?.triposr_available);
 
   const aiEngineState: ServiceState =
     backendState !== "ready"
