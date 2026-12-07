@@ -170,3 +170,35 @@ def test_fully_transparent_input_is_rejected(
 
     with pytest.raises(ValueError, match="no visible foreground"):
         SF3DService()._prepare_image(source_path)
+
+
+def test_select_reconstruction_backend_auto_prefers_sf3d_when_available(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.core import job_manager
+
+    monkeypatch.setattr(job_manager.settings, "RECONSTRUCTION_BACKEND", "auto")
+    monkeypatch.setattr(
+        job_manager.sf3d_service, "check_availability", lambda: (True, "ready")
+    )
+    assert job_manager.select_reconstruction_backend() == "sf3d"
+
+    monkeypatch.setattr(
+        job_manager.sf3d_service, "check_availability", lambda: (False, "missing")
+    )
+    assert job_manager.select_reconstruction_backend() == "triposr"
+
+
+def test_select_reconstruction_backend_explicit_override(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.core import job_manager
+
+    monkeypatch.setattr(job_manager.settings, "RECONSTRUCTION_BACKEND", "sf3d")
+    monkeypatch.setattr(
+        job_manager.sf3d_service, "check_availability", lambda: (False, "missing")
+    )
+    assert job_manager.select_reconstruction_backend() == "sf3d"
+
+    monkeypatch.setattr(job_manager.settings, "RECONSTRUCTION_BACKEND", "triposr")
+    assert job_manager.select_reconstruction_backend() == "triposr"

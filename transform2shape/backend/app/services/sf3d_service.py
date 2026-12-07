@@ -1,3 +1,4 @@
+
 from __future__ import annotations
 
 import importlib
@@ -75,7 +76,7 @@ class SF3DService:
         missing_modules = [
             module
             for module in _REQUIRED_MODULES
-            if importlib.util.find_spec(module) is None
+            if (spec := importlib.util.find_spec(module)) is None or spec.origin is None
         ]
         if missing_modules:
             return (
@@ -228,6 +229,9 @@ class SF3DService:
                 raise RuntimeError(f"Stable Fast 3D inference failed: {exc}") from exc
 
             return raw_output_path
+
+
+sf3d_service = SF3DService()
 
 
 sf3d_service = SF3DService()

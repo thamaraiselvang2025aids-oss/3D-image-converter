@@ -12,7 +12,24 @@ from app.services.background_removal import remove_background_if_requested
 from app.services.demo_mode import get_or_create_demo_model
 from app.services.mesh_stats import process_and_validate_mesh
 from app.services.opencv_preprocess import preprocess_image_opencv
+from app.services.sf3d_service import sf3d_service
 from app.services.triposr_service import triposr_service
+
+
+def select_reconstruction_backend() -> str:
+    """Resolve the active 3D reconstruction backend ('sf3d' or 'triposr')."""
+    configured = settings.RECONSTRUCTION_BACKEND.strip().lower()
+    if configured == "sf3d":
+        return "sf3d"
+    if configured == "triposr":
+        return "triposr"
+    if configured == "auto":
+        sf3d_ok, _ = sf3d_service.check_availability()
+        return "sf3d" if sf3d_ok else "triposr"
+    raise ValueError(
+        f"Unsupported RECONSTRUCTION_BACKEND '{settings.RECONSTRUCTION_BACKEND}'. "
+        "Expected 'auto', 'sf3d', or 'triposr'."
+    )
 
 
 def _update_job(db: Session, job: GenerationJob, status: str, stage: str, error: str | None = None) -> None:
@@ -116,14 +133,23 @@ def run_generation_job(job_id: str) -> None:
         img_rec.processed_path = str(final_input_path)
         db.commit()
 
-        # Stage 2: GENERATING (TripoSR)
-        _update_job(db, job, "GENERATING", "Running TripoSR AI 3D reconstruction")
-        raw_mesh_path = output_dir / "raw_triposr.glb"
-        triposr_service.reconstruct(
-            processed_image_path=final_input_path,
-            raw_output_path=raw_mesh_path,
-            quality_preset=job.quality_preset,  # type: ignore[arg-type]
-        )
+        # Stage 2: GENERATING (SF3D or TripoSR)
+        backend = select_reconstruction_backend()
+        if backend == "sf3d":
+            _update_job(db, job, "GENERATING", "Running Stable Fast 3D AI reconstruction")
+            raw_mesh_path = output_dir / "raw_sf3d.glb"
+            sf3d_service.reconstruct(
+                processed_image_path=final_input_path,
+                raw_output_path=raw_mesh_path,
+            )
+        else:
+            _update_job(db, job, "GENERATING", "Running TripoSR AI 3D reconstruction")
+            raw_mesh_path = output_dir / "raw_triposr.glb"
+            triposr_service.reconstruct(
+                processed_image_path=final_input_path,
+                raw_output_path=raw_mesh_path,
+                quality_preset=job.quality_preset,  # type: ignore[arg-type]
+            )
 
         # Stage 3: POSTPROCESSING (Trimesh validation & normalization)
         _update_job(db, job, "POSTPROCESSING", "Validating and normalizing 3D mesh")

@@ -20,8 +20,12 @@ class Settings(BaseSettings):
     DEMO_MODE_FALLBACK: bool = True
     DEVICE: str = "cuda"
 
+    RECONSTRUCTION_BACKEND: str = "auto"
+
     TRIPOSR_MODEL_ID: str = "stabilityai/TripoSR"
     TRIPOSR_REPO_PATH: str = str(BASE_DIR / "third_party" / "TripoSR")
+    SF3D_MODEL_ID: str = "stabilityai/stable-fast-3d"
+    SF3D_REPO_PATH: str = str(BASE_DIR / "third_party" / "SF3D")
 
     DATABASE_URL: str = f"sqlite:///{(BASE_DIR / 'transform2shape.db').as_posix()}"
 
