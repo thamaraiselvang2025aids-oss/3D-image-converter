@@ -2,23 +2,41 @@
 
 **From Pixels to Possibilities.**
 
-Transform2Shape is an AI-powered image-to-3D model generation platform MVP. It combines a commercial-grade React + Three.js product landing page, an interactive 3D Studio workspace, SQLite generation history, and a FastAPI backend integrating **TripoSR**, **OpenCV**, **rembg**, and **Trimesh**.
+Transform2Shape is an AI-powered image-to-3D model generation platform. It combines a React + Three.js product landing page, an interactive 3D Studio workspace, SQLite generation history, and a FastAPI backend integrating **U²-Net (`rembg`)**, **TripoSR**, **Stable Fast 3D (SF3D)**, **OpenCV**, and **Trimesh**.
 
 ---
 
 ## Architecture Overview
 
 - **`frontend/`**: React 18, TypeScript, Vite, Tailwind CSS, Three.js, React Three Fiber, Drei, Framer Motion, Lucide React
-- **`backend/`**: Python, FastAPI, Pydantic v2, SQLAlchemy (SQLite), OpenCV, rembg, Trimesh, PyTorch, TripoSR service isolation
+- **`backend/`**: Python, FastAPI, Pydantic v2, SQLAlchemy (SQLite), OpenCV, rembg (`u2net`), Trimesh, PyTorch, TripoSR & Stable Fast 3D (SF3D) service isolation
 - **`docs/`**: Technical notes, TripoSR setup, and limitations documentation
 
-### Core Workflow
+### Core AI Pipeline
 
 ```
-UPLOAD IMAGE → PREPROCESS IMAGE (OpenCV + optional rembg) → AI RECONSTRUCTION (TripoSR) → MESH VALIDATION (Trimesh) → INTERACTIVE 3D PREVIEW → EXPORT (GLB / OBJ / STL)
+UPLOAD IMAGE → PREPROCESS (OpenCV) → FOREGROUND SEGMENTATION (U²-Net / rembg) → 3D RECONSTRUCTION (SF3D / TripoSR) → MESH VALIDATION & NORMALIZATION (Trimesh) → INTERACTIVE 3D PREVIEW → EXPORT (GLB / OBJ / STL)
 ```
 
-Background removal uses the `u2net` model through `rembg` and saves the foreground as a transparent RGBA PNG. It requires both `rembg` and `onnxruntime` from `backend/requirements.txt`; when enabled, missing dependencies or inference failures are reported rather than silently passing the unsegmented image to TripoSR.
+---
+
+## ML Models & AI Stack
+
+Transform2Shape uses a modular multi-model pipeline where every stage is isolated, hardware-aware, and reported live via `GET /api/capabilities`:
+
+| Stage | Model / Engine | Role | Highlights |
+| :--- | :--- | :--- | :--- |
+| **1. Background Removal** | **U²-Net** (`rembg` + `onnxruntime`) | Foreground segmentation | EXIF-aware RGBA cutout generation; reuses a thread-safe ONNX session and fails explicitly rather than passing unsegmented backgrounds when enabled. |
+| **2. 3D Reconstruction (Active)** | **TripoSR** (`stabilityai/TripoSR`) | Single-image → 3D mesh | Runs on NVIDIA CUDA (with automatic CPU fallback) and supports `draft` (128), `standard` (256), and `high` (320) marching-cubes presets, plus a `scikit-image` fallback when `torchmcubes` is absent. |
+| **3. 3D Reconstruction (Textured Upgrade)** | **Stable Fast 3D** (`stabilityai/stable-fast-3d`) | Single-image → UV-textured GLB | Integrated in `backend/app/services/sf3d_service.py` with `bfloat16` CUDA autocast, 1024px texture baking, and `uv_unwrapper`. Automatically selected when `RECONSTRUCTION_BACKEND=auto` and native extensions are installed; otherwise falls back to TripoSR. |
+| **4. Geometry & Export** | **OpenCV + Trimesh** | Preprocessing, validation & export | Image normalization, mesh integrity checks (finite vertices, non-empty surface, watertightness, face winding), and export to **GLB**, **OBJ**, and **STL**. |
+
+### Backend Selection (`RECONSTRUCTION_BACKEND`)
+
+Configure `RECONSTRUCTION_BACKEND` in `backend/.env` or `backend/app/config.py`:
+- **`auto`** *(default)*: Uses **Stable Fast 3D (SF3D)** if its native extensions (`texture_baker`, `uv_unwrapper`) and dependencies are installed; otherwise routes jobs to **TripoSR**.
+- **`triposr`**: Forces **TripoSR**.
+- **`sf3d`**: Forces **Stable Fast 3D** (and reports exact missing dependencies if unavailable).
 
 ---
 
@@ -39,11 +57,10 @@ For NVIDIA GPU inference, install a PyTorch build that matches your CUDA runtime
 python -m pip install --upgrade --force-reinstall torch==2.4.1 --index-url https://download.pytorch.org/whl/cu121
 ```
 
-Install the TripoSR runtime dependencies and clone its official source:
+Install the TripoSR runtime dependencies (official `TripoSR` and `SF3D` sources are already included under `backend/third_party/`):
 
 ```powershell
 python -m pip install -r requirements-triposr.txt
-git clone https://github.com/VAST-AI-Research/TripoSR.git third_party\TripoSR
 ```
 
 The API uses the official TripoSR source and downloads `stabilityai/TripoSR` weights from Hugging Face on first inference. It uses `torchmcubes` when installed; otherwise, mesh extraction uses the scikit-image CPU fallback. The fallback avoids requiring a local C++/CUDA extension toolchain, but is slower.
@@ -98,15 +115,6 @@ The Studio reports mesh-integrity checks (finite vertices, non-empty surface, wa
 Set `DEVICE` in `backend/.env`:
 - `DEVICE=cuda` (recommended): Uses NVIDIA CUDA GPU when available (6+ GB VRAM recommended for `standard`/`high` presets).
 - `DEVICE=cpu`: Automatically used as a fallback if CUDA is unavailable, with a clear performance warning in `/api/capabilities` and the Studio UI.
-
----
-
-## Demo Mode (Testing Without TripoSR Weights)
-
-If TripoSR source/weights are not installed or your machine lacks sufficient VRAM, Transform2Shape provides a clearly labelled **Demo Mode** (`DEMO_MODE_FALLBACK=true` in `backend/.env`).
-
-- Demo Mode generates real, procedural `.glb` meshes via Trimesh (`sculptural_vessel`, `minimalist_stool`, `torus_knot`, `mechanical_gear`) and runs them through the exact same mesh validation, SQLite persistence, Three.js viewer, and GLB/OBJ/STL export pipeline.
-- Demo assets are always clearly badged as **`DEMO SAMPLE · NOT AI-GENERATED`** and are never presented as AI reconstruction results.
 
 ---
 
