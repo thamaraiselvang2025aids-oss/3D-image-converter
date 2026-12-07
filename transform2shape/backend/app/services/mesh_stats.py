@@ -67,12 +67,9 @@ def process_and_validate_mesh(raw_mesh_path: Path, output_glb_path: Path) -> Mes
         raise ValueError("Generated mesh contains non-finite (NaN/Inf) vertex coordinates.")
 
     # Safe cleanup
-    try:
-        mesh.update_faces(mesh.nondegenerate_faces())
-        mesh.update_faces(mesh.unique_faces())
-        mesh.remove_unreferenced_vertices()
-    except Exception:
-        pass
+    mesh.update_faces(mesh.nondegenerate_faces())
+    mesh.update_faces(mesh.unique_faces())
+    mesh.remove_unreferenced_vertices()
 
     if len(mesh.vertices) == 0 or len(mesh.faces) == 0:
         raise ValueError("Mesh became empty after degenerate face removal.")
@@ -113,6 +110,16 @@ def process_and_validate_mesh(raw_mesh_path: Path, output_glb_path: Path) -> Mes
         "is_winding_consistent": is_winding_consistent,
         "has_open_boundaries": has_open_boundaries,
         "print_ready_guaranteed": False,
+        "geometry_checks": {
+            "finite_vertices": True,
+            "nonempty_surface": True,
+            "watertight": is_watertight,
+            "winding_consistent": is_winding_consistent,
+        },
+        "accuracy": {
+            "measured": False,
+            "reason": "A matching ground-truth 3D mesh is required to measure reconstruction accuracy.",
+        },
         "warnings": warnings,
     }
 

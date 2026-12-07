@@ -34,6 +34,25 @@ export default function ModelStats({ model }: ModelStatsProps) {
   }
 
   const warnings = model.validation_details?.warnings || [];
+  const geometryChecks = model.validation_details?.geometry_checks;
+  const qualityChecks = [
+    { label: "Finite vertices", passed: geometryChecks?.finite_vertices },
+    { label: "Nonempty surface", passed: geometryChecks?.nonempty_surface },
+    {
+      label: "Watertight",
+      passed: geometryChecks?.watertight ?? model.validation_details?.is_watertight,
+    },
+    {
+      label: "Consistent winding",
+      passed:
+        geometryChecks?.winding_consistent ??
+        model.validation_details?.is_winding_consistent,
+    },
+  ].filter(
+    (check): check is { label: string; passed: boolean } =>
+      check.passed !== undefined
+  );
+  const passedQualityChecks = qualityChecks.filter((check) => check.passed).length;
 
   return (
     <section className="studio-panel rounded-xl p-4 sm:p-5 space-y-3" aria-labelledby="model-diagnostics-title">
@@ -109,6 +128,45 @@ export default function ModelStats({ model }: ModelStatsProps) {
           {warnings.join(" ")}
         </div>
       )}
+
+      <div className="rounded-xl border border-white/[0.07] bg-white/[0.02] p-3 space-y-2">
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="text-xs font-semibold text-slate-200">Mesh quality checks</h3>
+          <span className="font-mono text-[10px] text-slate-300">
+            {passedQualityChecks}/{qualityChecks.length} passed
+          </span>
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+          {qualityChecks.map((check) => (
+            <div
+              key={check.label}
+              className={`rounded-lg px-2.5 py-2 text-[10px] ${
+                check.passed
+                  ? "bg-emerald-500/10 text-emerald-200"
+                  : "bg-amber-500/10 text-amber-200"
+              }`}
+            >
+              <span className="block font-medium">{check.label}</span>
+              <span className="opacity-80">
+                {check.passed ? "Passed" : "Needs review"}
+              </span>
+            </div>
+          ))}
+        </div>
+        <div className="flex items-center justify-between gap-2 rounded-lg border border-white/[0.06] bg-white/[0.02] px-2.5 py-2">
+          <span className="text-[10px] text-slate-300">
+            Accuracy vs. reference 3D model
+          </span>
+          <span className="font-mono text-[10px] text-amber-200">
+            Not measured
+          </span>
+        </div>
+        <p className="text-[10px] leading-relaxed text-slate-400">
+          These checks assess mesh integrity, not shape accuracy. Accuracy
+          requires a matching ground-truth 3D model; unseen surfaces cannot be
+          verified from one image.
+        </p>
+      </div>
     </section>
   );
 }
