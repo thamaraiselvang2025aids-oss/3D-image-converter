@@ -1,0 +1,17 @@
+fastapi
+uvicorn[standard]
+python-multipart
+pydantic-settings
+sqlalchemy
+opencv-python-headless
+rembg
+onnxruntime
+trimesh
+numpy
+pillow
+torch
+einops
+omegaconf
+# TripoSR: clone stabilityai/TripoSR into backend/third_party/TripoSR and install its requirements
+pytest
+httpx

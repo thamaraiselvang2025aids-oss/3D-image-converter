@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" fill="none">
+  <defs>
+    <linearGradient id="t2sGrad" x1="4" y1="4" x2="36" y2="36" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#8b5cf6" />
+      <stop offset="100%" stop-color="#22d3ee" />
+    </linearGradient>
+  </defs>
+  <rect x="4" y="8" width="16" height="16" rx="3" stroke="url(#t2sGrad)" stroke-width="2" stroke-dasharray="3 2" />
+  <path d="M24 7L35 13.5V26.5L24 33L13 26.5V13.5L24 7Z" stroke="url(#t2sGrad)" stroke-width="2" fill="rgba(124,58,237,0.18)" />
+  <path d="M24 7V20M24 20L35 13.5M24 20L13 13.5" stroke="#22d3ee" stroke-width="1.6" />
+</svg>

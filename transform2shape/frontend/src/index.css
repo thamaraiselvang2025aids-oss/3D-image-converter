@@ -1,0 +1,237 @@
+@import "./styles/tokens.css";
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    background-color: var(--bg-primary);
+    color: var(--text-primary);
+    font-family: "Inter", system-ui, -apple-system, sans-serif;
+  }
+
+  body {
+    font-family: "Inter", system-ui, -apple-system, sans-serif;
+    font-weight: 400;
+    line-height: 1.65;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    font-family: "Sora", "Inter", system-ui, sans-serif;
+    font-weight: 600;
+    letter-spacing: -0.03em;
+    line-height: 1.15;
+  }
+
+  h1 {
+    letter-spacing: -0.045em;
+    line-height: 1.05;
+  }
+
+  h2 {
+    letter-spacing: -0.035em;
+    line-height: 1.1;
+  }
+
+  button {
+    font-family: "Inter", system-ui, -apple-system, sans-serif;
+    font-weight: 600;
+  }
+
+  code,
+  kbd,
+  samp,
+  pre {
+    font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  }
+
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  ::-webkit-scrollbar-track {
+    background: #07080d;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.14);
+    border-radius: 9999px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: rgba(139, 92, 246, 0.45);
+  }
+}
+
+button.font-medium {
+  font-weight: 600;
+}
+
+.cursor-spotlight {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  pointer-events: none;
+  opacity: 0;
+  mix-blend-mode: screen;
+  transition: opacity 240ms ease-out;
+  background:
+    radial-gradient(440px circle at var(--cursor-x, -1000px) var(--cursor-y, -1000px), rgba(139, 92, 246, 0.16), transparent 70%),
+    radial-gradient(720px circle at var(--cursor-trail-x, -1000px) var(--cursor-trail-y, -1000px), rgba(34, 211, 238, 0.07), transparent 72%);
+}
+
+.interactive-tilt {
+  position: relative;
+  opacity: 0;
+  transform: perspective(1100px) translateY(var(--reveal-y, 14px)) rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg));
+  transform-style: preserve-3d;
+  transition:
+    transform 420ms cubic-bezier(0.2, 0.7, 0.2, 1),
+    opacity 420ms ease,
+    box-shadow 280ms ease,
+    border-color 280ms ease;
+}
+
+.interactive-tilt.is-visible {
+  --reveal-y: 0px;
+  opacity: 1;
+}
+
+.interactive-tilt::before {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: inherit;
+  background: radial-gradient(360px circle at var(--glow-x, 50%) var(--glow-y, 50%), rgba(139, 92, 246, 0.12), transparent 72%);
+  content: "";
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 220ms ease;
+}
+
+.interactive-tilt::after {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  padding: 1px;
+  border-radius: inherit;
+  background: conic-gradient(
+    from var(--border-angle, 225deg),
+    rgba(139, 92, 246, 0.12),
+    rgba(139, 92, 246, 0.75),
+    rgba(34, 211, 238, 0.68),
+    rgba(139, 92, 246, 0.12)
+  );
+  content: "";
+  opacity: 0;
+  pointer-events: none;
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  transition: opacity 240ms ease;
+}
+
+.interactive-tilt > * {
+  position: relative;
+  z-index: 1;
+}
+
+.interactive-tilt:hover,
+.interactive-tilt:focus-within {
+  border-color: rgba(139, 92, 246, 0.38);
+  box-shadow: 0 18px 44px rgba(4, 8, 24, 0.28), 0 0 28px rgba(124, 58, 237, 0.08);
+}
+
+.interactive-tilt:hover::before,
+.interactive-tilt:focus-within::before {
+  opacity: 1;
+}
+
+.interactive-tilt:hover::after,
+.interactive-tilt:focus-within::after {
+  opacity: 1;
+  animation: border-orbit 5s linear infinite;
+}
+
+@property --border-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
+@keyframes border-orbit {
+  to {
+    --border-angle: 360deg;
+  }
+}
+
+nav a:hover {
+  text-shadow: 0 0 14px rgba(34, 211, 238, 0.32);
+}
+
+[data-magnetic] {
+  transition: translate 180ms ease-out, scale 150ms ease-out;
+}
+
+[data-magnetic]:not(:disabled):hover {
+  box-shadow: 0 8px 26px rgba(124, 58, 237, 0.24);
+}
+
+button:active,
+[data-magnetic]:active {
+  scale: 0.98;
+}
+
+.glass-panel {
+  background: rgba(14, 16, 24, 0.72);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.bg-grid-subtle {
+  background-size: 48px 48px;
+  background-image: linear-gradient(to right, rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+}
+
+@media (hover: none) {
+  .interactive-tilt {
+    transform: none;
+    transition: none;
+  }
+
+  .interactive-tilt::before,
+  .interactive-tilt::after {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .interactive-tilt {
+    transform: none;
+    opacity: 1;
+    transition: none;
+  }
+
+  .interactive-tilt::after {
+    animation: none;
+  }
+
+  .cursor-spotlight {
+    display: none;
+  }
+
+  [data-magnetic] {
+    translate: none !important;
+    transition: none;
+  }
+
+  button:active,
+  [data-magnetic]:active {
+    scale: 1;
+  }
+}
