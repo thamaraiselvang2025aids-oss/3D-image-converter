@@ -9,7 +9,6 @@ from app.core.logging import logger
 from app.db.database import SessionLocal
 from app.db.models import GeneratedModel, GenerationJob, UploadedImage, utc_now
 from app.services.background_removal import remove_background_if_requested
-from app.services.demo_mode import get_or_create_demo_model
 from app.services.mesh_stats import process_and_validate_mesh
 from app.services.opencv_preprocess import preprocess_image_opencv
 from app.services.sf3d_service import sf3d_service
@@ -64,44 +63,7 @@ def run_generation_job(job_id: str) -> None:
         processed_glb_path = output_dir / "model.glb"
 
         if job.is_demo:
-            _update_job(db, job, "PREPROCESSING", "Preparing Demo Mode sample")
-            time.sleep(0.4)
-            _update_job(db, job, "GENERATING", "Loading procedural demo sample (not AI-generated)")
-            time.sleep(0.5)
-            demo_glb_path, demo_name = get_or_create_demo_model(job.demo_sample_id)
-
-            _update_job(db, job, "POSTPROCESSING", "Analyzing demo mesh geometry with Trimesh")
-            analysis = process_and_validate_mesh(demo_glb_path, processed_glb_path)
-
-            orig_img_path = None
-            proc_img_path = None
-            if job.image_id:
-                img_rec = db.query(UploadedImage).filter(UploadedImage.id == job.image_id).first()
-                if img_rec:
-                    orig_img_path = img_rec.original_path
-                    proc_img_path = img_rec.processed_path
-
-            record = GeneratedModel(
-                id=model_id,
-                job_id=job.id,
-                model_name=demo_name,
-                original_image_path=orig_img_path,
-                processed_image_path=proc_img_path,
-                model_file_path=str(analysis.processed_glb_path),
-                raw_model_file_path=str(demo_glb_path),
-                texture_available=analysis.texture_available,
-                polygon_count=analysis.polygon_count,
-                vertex_count=analysis.vertex_count,
-                file_size=analysis.file_size,
-                validation_status=analysis.validation_status,
-                validation_details=json.dumps(analysis.validation_details),
-                normalized_dimensions=json.dumps(analysis.normalized_dimensions),
-                is_demo=True,
-            )
-            db.add(record)
-            db.commit()
-            _update_job(db, job, "COMPLETED", "Demo sample ready")
-            return
+            raise ValueError("Demo Mode has been removed.")
 
         # Real AI Reconstruction Pipeline
         if not job.image_id:

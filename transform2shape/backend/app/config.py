@@ -17,7 +17,7 @@ class Settings(BaseSettings):
     APP_ENV: str = "development"
     CORS_ORIGINS: str = "http://localhost:5173,http://127.0.0.1:5173"
     MAX_UPLOAD_MB: int = 10
-    DEMO_MODE_FALLBACK: bool = True
+    DEMO_MODE_FALLBACK: bool = False
     DEVICE: str = "cuda"
 
     RECONSTRUCTION_BACKEND: str = "auto"

@@ -17,23 +17,24 @@ def start_generation(
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
 ):
-    if not payload.demo_mode:
-        if not payload.image_id:
-            raise ValidationError("An uploaded image_id is required unless demo_mode is enabled.")
-        img = db.query(UploadedImage).filter(UploadedImage.id == payload.image_id).first()
-        if not img:
-            raise NotFoundError(f"Uploaded image '{payload.image_id}' not found.")
+    if payload.demo_mode:
+        raise ValidationError("Demo Mode has been removed. Upload an image for AI 3D reconstruction.")
+    if not payload.image_id:
+        raise ValidationError("An uploaded image_id is required.")
+    img = db.query(UploadedImage).filter(UploadedImage.id == payload.image_id).first()
+    if not img:
+        raise NotFoundError(f"Uploaded image '{payload.image_id}' not found.")
 
     job_id = uuid.uuid4().hex
     job = GenerationJob(
         id=job_id,
         image_id=payload.image_id,
         status="QUEUED",
-        current_stage="Queued for processing" if not payload.demo_mode else "Queued for Demo Mode",
+        current_stage="Queued for processing",
         quality_preset=payload.quality_preset,
         remove_background=payload.remove_background,
-        is_demo=payload.demo_mode,
-        demo_sample_id=payload.demo_sample_id,
+        is_demo=False,
+        demo_sample_id=None,
     )
     db.add(job)
     db.commit()
