@@ -87,6 +87,14 @@ export async function deleteModel(modelId: string): Promise<{ deleted: boolean; 
   return handleResponse(res);
 }
 
-export function getExportUrl(modelId: string, format: "glb" | "obj" | "stl"): string {
-  return `${API_BASE}/api/export/${modelId}/${format}`;
+export function getExportUrl(
+  modelId: string,
+  format: "glb" | "obj" | "stl",
+  scaleMm?: number,
+): string {
+  const base = `${API_BASE}/api/export/${modelId}/${format}`;
+  if (format === "stl" && scaleMm && scaleMm > 0) {
+    return `${base}?scale_mm=${encodeURIComponent(String(scaleMm))}`;
+  }
+  return base;
 }

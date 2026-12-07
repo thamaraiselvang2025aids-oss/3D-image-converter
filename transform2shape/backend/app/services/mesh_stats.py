@@ -96,11 +96,15 @@ def process_and_validate_mesh(raw_mesh_path: Path, output_glb_path: Path) -> Mes
 
     is_watertight = bool(mesh.is_watertight)
     is_winding_consistent = bool(mesh.is_winding_consistent)
+    is_volume = bool(mesh.is_volume)
     has_open_boundaries = not is_watertight
+    normalized_volume = round(float(abs(mesh.volume)), 4) if is_volume else 0.0
+    surface_area = round(float(mesh.area), 4)
+    print_ready = bool(is_watertight and is_winding_consistent and is_volume)
 
     warnings: list[str] = []
     if has_open_boundaries:
-        warnings.append("Mesh has open boundaries (not watertight). Inspect and repair before 3D printing.")
+        warnings.append("Mesh has open boundaries (not watertight). STL export will attempt hole-filling, but inspect before 3D printing.")
     if not is_winding_consistent:
         warnings.append("Mesh has inconsistent face winding.")
 
@@ -108,7 +112,11 @@ def process_and_validate_mesh(raw_mesh_path: Path, output_glb_path: Path) -> Mes
     validation_details = {
         "is_watertight": is_watertight,
         "is_winding_consistent": is_winding_consistent,
+        "is_volume": is_volume,
         "has_open_boundaries": has_open_boundaries,
+        "normalized_volume": normalized_volume,
+        "surface_area": surface_area,
+        "print_ready": print_ready,
         "print_ready_guaranteed": False,
         "geometry_checks": {
             "finite_vertices": True,

@@ -1,5 +1,5 @@
 from pathlib import Path
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 
@@ -13,7 +13,12 @@ router = APIRouter(tags=["export"])
 
 
 @router.get("/api/export/{model_id}/{fmt}")
-def export_model(model_id: str, fmt: str, db: Session = Depends(get_db)):
+def export_model(
+    model_id: str,
+    fmt: str,
+    scale_mm: float | None = Query(default=None, gt=0, le=5000),
+    db: Session = Depends(get_db),
+):
     m = db.query(GeneratedModel).filter(GeneratedModel.id == model_id).first()
     if not m:
         raise NotFoundError(f"Model '{model_id}' not found.")
@@ -27,6 +32,7 @@ def export_model(model_id: str, fmt: str, db: Session = Depends(get_db)):
         model_id=m.id,
         model_name=m.model_name,
         fmt=fmt,
+        scale_mm=scale_mm,
     )
 
     return FileResponse(

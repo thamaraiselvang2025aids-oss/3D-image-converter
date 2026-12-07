@@ -97,6 +97,13 @@ def test_generation_export_and_delete(monkeypatch: pytest.MonkeyPatch):
                 assert exp_res.status_code == 200
                 assert len(exp_res.content) > 0
 
+            stl_scaled = await client.get(f"/api/export/{model_id}/stl?scale_mm=50")
+            assert stl_scaled.status_code == 200
+            stl_mesh = trimesh.load(io.BytesIO(stl_scaled.content), file_type="stl")
+            assert stl_mesh.is_watertight
+            assert abs(float(max(stl_mesh.extents)) - 50.0) < 1e-3
+            assert abs(float(stl_mesh.bounds[0][2])) < 1e-3
+
             bad_exp = await client.get(f"/api/export/{model_id}/fbx")
             assert bad_exp.status_code == 422
 
