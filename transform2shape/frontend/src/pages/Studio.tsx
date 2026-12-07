@@ -68,11 +68,11 @@ export default function Studio() {
   const [backendState, setBackendState] = useState<ServiceState>("checking");
   const [rendererState, setRendererState] = useState<ServiceState>("checking");
   const [modelLoadState, setModelLoadState] = useState<ModelLoadState>("idle");
-  const [uploadedImage, setUploadedImage] = useState<UploadImageResponse | null>(null);
+  const [uploadedImages, setUploadedImages] = useState<UploadImageResponse[]>([]);
   const [isUploading, setIsUploading] = useState(false);
   const [qualityPreset, setQualityPreset] = useState<QualityPreset>("standard");
-  const [demoMode, setDemoMode] = useState(false);
-  const [demoSampleId, setDemoSampleId] = useState("sculptural_vessel");
+  const [inputMode, setInputMode] = useState<"image" | "text">("image");
+  const [textPrompt, setTextPrompt] = useState("");
 
   const [jobId, setJobId] = useState<string | null>(null);
   const [jobStatus, setJobStatus] = useState<JobStatus | null>(null);
@@ -125,13 +125,23 @@ export default function Studio() {
     }
   }, [searchParams, addToast]);
 
-  const handleFileSelected = async (file: File) => {
+  const handleFilesSelected = async (files: File[], append = false) => {
     setIsUploading(true);
     setErrorMessage(null);
     try {
-      const res = await uploadImage(file);
-      setUploadedImage(res);
-      addToast("success", `Uploaded ${res.filename} (${res.width}×${res.height})`);
+      const uploaded: UploadImageResponse[] = [];
+      for (const file of files) {
+        const res = await uploadImage(file);
+        uploaded.push(res);
+      }
+      setUploadedImages((prev) => (append ? [...prev, ...uploaded] : uploaded));
+      setInputMode("image");
+      addToast(
+        "success",
+        uploaded.length > 1
+          ? `Uploaded ${uploaded.length} views for multi-view 3D reconstruction`
+          : `Uploaded ${uploaded[0].filename} (${uploaded[0].width}×${uploaded[0].height})`,
+      );
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Upload failed";
       addToast("error", msg);
@@ -145,13 +155,22 @@ export default function Studio() {
     setJobStatus("QUEUED");
     setCurrentStage("Submitting job...");
     try {
-      const res = await startGeneration({
-        image_id: uploadedImage?.image_id,
-        remove_background: true,
-        quality_preset: qualityPreset,
-        demo_mode: demoMode,
-        demo_sample_id: demoMode ? demoSampleId : undefined,
-      });
+      const res = await startGeneration(
+        inputMode === "text"
+          ? {
+              text_prompt: textPrompt.trim(),
+              remove_background: true,
+              quality_preset: qualityPreset,
+              demo_mode: false,
+            }
+          : {
+              image_id: uploadedImages[0]?.image_id,
+              image_ids: uploadedImages.map((img) => img.image_id),
+              remove_background: true,
+              quality_preset: qualityPreset,
+              demo_mode: false,
+            },
+      );
       setJobId(res.job_id);
       setJobStatus(res.status);
       setCurrentStage(res.current_stage);
@@ -207,7 +226,9 @@ export default function Studio() {
     jobStatus === "POSTPROCESSING";
 
   const canGenerate =
-    demoMode || Boolean(uploadedImage && capabilities?.triposr_available);
+    inputMode === "text"
+      ? Boolean(textPrompt.trim().length > 0 && capabilities?.triposr_available)
+      : Boolean(uploadedImages.length > 0 && capabilities?.triposr_available);
 
   const aiEngineState: ServiceState =
     backendState !== "ready"
@@ -274,10 +295,13 @@ export default function Studio() {
             transition={{ duration: 0.4, ease: "easeOut" }}
           >
             <UploadPanel
-              uploadedImage={uploadedImage}
+              uploadedImages={uploadedImages}
               isUploading={isUploading}
-              onFileSelected={handleFileSelected}
-              onRemoveImage={() => setUploadedImage(null)}
+              onFilesSelected={handleFilesSelected}
+              onRemoveImageAt={(id) =>
+                setUploadedImages((prev) => prev.filter((img) => img.image_id !== id))
+              }
+              onClearAll={() => setUploadedImages([])}
               onValidationError={(msg) => addToast("error", msg)}
             />
           </motion.div>
@@ -309,10 +333,11 @@ export default function Studio() {
               capabilities={capabilities}
               qualityPreset={qualityPreset}
               onChangeQuality={setQualityPreset}
-              demoMode={demoMode}
-              onChangeDemoMode={setDemoMode}
-              demoSampleId={demoSampleId}
-              onChangeDemoSampleId={setDemoSampleId}
+              inputMode={inputMode}
+              onChangeInputMode={setInputMode}
+              textPrompt={textPrompt}
+              onChangeTextPrompt={setTextPrompt}
+              imageCount={uploadedImages.length}
               canGenerate={canGenerate}
               isGenerating={isGenerating}
               errorMessage={errorMessage}
@@ -326,8 +351,8 @@ export default function Studio() {
             <ProcessingStatus
               jobStatus={jobStatus}
               currentStage={currentStage}
-              hasUploadedImage={Boolean(uploadedImage)}
-              demoMode={demoMode}
+              hasUploadedImage={uploadedImages.length > 0 || (inputMode === "text" && textPrompt.trim().length > 0)}
+              demoMode={false}
               modelLoadState={modelLoadState}
             />
           </div>

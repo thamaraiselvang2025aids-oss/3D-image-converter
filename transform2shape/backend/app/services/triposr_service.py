@@ -169,16 +169,47 @@ class TripoSRService:
         """
         Run TripoSR single-image 3D reconstruction and save the raw mesh to raw_output_path.
         """
+        return self.reconstruct_multiview(
+            processed_image_paths=[processed_image_path],
+            raw_output_path=raw_output_path,
+            quality_preset=quality_preset,
+        )
+
+    def reconstruct_multiview(
+        self,
+        processed_image_paths: list[Path],
+        raw_output_path: Path,
+        quality_preset: QualityPreset = "standard",
+    ) -> Path:
+        """
+        Run TripoSR 3D reconstruction from one or more views, fusing multi-view
+        triplane scene codes when multiple images are provided.
+        """
+        if not processed_image_paths:
+            raise ValueError("At least one processed image path is required.")
         with self._inference_lock:
             return self._reconstruct_locked(
-                processed_image_path,
+                processed_image_paths,
                 raw_output_path,
                 quality_preset,
             )
 
+    @staticmethod
+    def _prepare_pil_input(image_path: Path, resize_foreground) -> Image.Image:
+        with Image.open(image_path) as img:
+            img = ImageOps.exif_transpose(img)
+            has_alpha = img.mode in {"RGBA", "LA"} or "transparency" in img.info
+            if has_alpha:
+                rgba = img.convert("RGBA")
+                if resize_foreground is not None:
+                    rgba = resize_foreground(rgba, 0.85)
+                background = Image.new("RGBA", rgba.size, (127, 127, 127, 255))
+                return Image.alpha_composite(background, rgba).convert("RGB")
+            return img.convert("RGB")
+
     def _reconstruct_locked(
         self,
-        processed_image_path: Path,
+        processed_image_paths: list[Path],
         raw_output_path: Path,
         quality_preset: QualityPreset,
     ) -> Path:
@@ -191,23 +222,18 @@ class TripoSRService:
             resize_foreground = None
             logger.warning("TripoSR foreground resizing is unavailable: %s", exc)
 
-        with Image.open(processed_image_path) as img:
-            img = ImageOps.exif_transpose(img)
-            has_alpha = img.mode in {"RGBA", "LA"} or "transparency" in img.info
-            if has_alpha:
-                rgba = img.convert("RGBA")
-                if resize_foreground is not None:
-                    rgba = resize_foreground(rgba, 0.85)
-                background = Image.new("RGBA", rgba.size, (127, 127, 127, 255))
-                pil_input = Image.alpha_composite(background, rgba).convert("RGB")
-            else:
-                pil_input = img.convert("RGB")
+        pil_inputs = [
+            self._prepare_pil_input(path, resize_foreground)
+            for path in processed_image_paths
+        ]
 
         import torch
 
         try:
             with torch.inference_mode():
-                scene_codes = model([pil_input], device=device)
+                scene_codes = model(pil_inputs, device=device)
+                if len(pil_inputs) > 1:
+                    scene_codes = scene_codes.mean(dim=0, keepdim=True)
                 meshes = model.extract_mesh(
                     scene_codes,
                     has_vertex_color=True,

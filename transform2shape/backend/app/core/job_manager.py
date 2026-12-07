@@ -12,6 +12,7 @@ from app.services.background_removal import remove_background_if_requested
 from app.services.mesh_stats import process_and_validate_mesh
 from app.services.opencv_preprocess import preprocess_image_opencv
 from app.services.sf3d_service import sf3d_service
+from app.services.text_to_image import text_to_image_service
 from app.services.triposr_service import triposr_service
 
 
@@ -65,50 +66,113 @@ def run_generation_job(job_id: str) -> None:
         if job.is_demo:
             raise ValueError("Demo Mode has been removed.")
 
-        # Real AI Reconstruction Pipeline
-        if not job.image_id:
-            raise ValueError("No image_id associated with generation job.")
+        # Real AI Reconstruction Pipeline (Text-to-3D, Single-Image, or Multi-Image)
+        image_id_list: list[str] = []
+        if job.image_ids:
+            image_id_list = [i for i in json.loads(job.image_ids) if i]
+        elif job.image_id:
+            image_id_list = [job.image_id]
 
-        img_rec = db.query(UploadedImage).filter(UploadedImage.id == job.image_id).first()
-        if not img_rec:
-            raise ValueError(f"Uploaded image '{job.image_id}' not found.")
+        processed_paths: list[Path] = []
+        primary_original_path: Path | None = None
+        base_name = f"Model_{model_id[:6]}"
 
-        original_path = Path(img_rec.original_path)
-        if not original_path.exists():
-            raise ValueError("Original uploaded image file is missing on disk.")
+        if image_id_list:
+            img_records = [
+                db.query(UploadedImage).filter(UploadedImage.id == img_id).first()
+                for img_id in image_id_list
+            ]
+            for idx, (img_id, img_rec) in enumerate(zip(image_id_list, img_records)):
+                if not img_rec:
+                    raise ValueError(f"Uploaded image '{img_id}' not found.")
+                original_path = Path(img_rec.original_path)
+                if not original_path.exists():
+                    raise ValueError(f"Original uploaded image file is missing for '{img_id}'.")
+                if idx == 0:
+                    primary_original_path = original_path
+                    base_name = Path(img_rec.original_filename).stem or base_name
 
-        # Stage 1: PREPROCESSING
-        _update_job(db, job, "PREPROCESSING", "Preprocessing image with OpenCV")
-        preprocessed_path = settings.UPLOADS_DIR / f"{img_rec.id}_preprocessed.png"
-        preprocess_image_opencv(original_path, preprocessed_path)
+                _update_job(
+                    db,
+                    job,
+                    "PREPROCESSING",
+                    f"Preprocessing image {idx + 1}/{len(image_id_list)} with OpenCV",
+                )
+                preprocessed_path = settings.UPLOADS_DIR / f"{img_rec.id}_preprocessed.png"
+                preprocess_image_opencv(original_path, preprocessed_path)
 
-        final_input_path = preprocessed_path
-        if job.remove_background:
-            _update_job(db, job, "PREPROCESSING", "Removing background with rembg")
-            bg_removed_path = settings.UPLOADS_DIR / f"{img_rec.id}_nobg.png"
-            final_input_path, bg_warning = remove_background_if_requested(
-                preprocessed_path, bg_removed_path, remove_background=True
-            )
-            if bg_warning:
-                logger.warning(bg_warning)
+                final_input_path = preprocessed_path
+                if job.remove_background:
+                    _update_job(
+                        db,
+                        job,
+                        "PREPROCESSING",
+                        f"Removing background {idx + 1}/{len(image_id_list)} with rembg",
+                    )
+                    bg_removed_path = settings.UPLOADS_DIR / f"{img_rec.id}_nobg.png"
+                    final_input_path, bg_warning = remove_background_if_requested(
+                        preprocessed_path, bg_removed_path, remove_background=True
+                    )
+                    if bg_warning:
+                        logger.warning(bg_warning)
 
-        img_rec.processed_path = str(final_input_path)
-        db.commit()
+                img_rec.processed_path = str(final_input_path)
+                processed_paths.append(final_input_path)
+            db.commit()
+        elif job.text_prompt:
+            _update_job(db, job, "PREPROCESSING", "Generating reference image from text prompt")
+            prompt_raw_path = output_dir / "text_reference.png"
+            text_to_image_service.generate_reference_image(job.text_prompt, prompt_raw_path)
+            primary_original_path = prompt_raw_path
+            safe_prompt_stem = "".join(
+                c if c.isalnum() or c in "-_" else "_" for c in job.text_prompt[:32]
+            ).strip("_")
+            base_name = safe_prompt_stem or base_name
 
-        # Stage 2: GENERATING (SF3D or TripoSR)
+            _update_job(db, job, "PREPROCESSING", "Preprocessing generated image with OpenCV")
+            preprocessed_path = output_dir / "text_preprocessed.png"
+            preprocess_image_opencv(prompt_raw_path, preprocessed_path)
+
+            final_input_path = preprocessed_path
+            if job.remove_background:
+                _update_job(db, job, "PREPROCESSING", "Removing background with rembg")
+                bg_removed_path = output_dir / "text_nobg.png"
+                final_input_path, bg_warning = remove_background_if_requested(
+                    preprocessed_path, bg_removed_path, remove_background=True
+                )
+                if bg_warning:
+                    logger.warning(bg_warning)
+            processed_paths.append(final_input_path)
+        else:
+            raise ValueError("No image_id, image_ids, or text_prompt associated with generation job.")
+
+        # Stage 2: GENERATING (SF3D or TripoSR single/multi-view)
         backend = select_reconstruction_backend()
-        if backend == "sf3d":
+        if len(processed_paths) > 1:
+            _update_job(
+                db,
+                job,
+                "GENERATING",
+                f"Running TripoSR multi-view 3D reconstruction ({len(processed_paths)} views)",
+            )
+            raw_mesh_path = output_dir / "raw_triposr_multiview.glb"
+            triposr_service.reconstruct_multiview(
+                processed_image_paths=processed_paths,
+                raw_output_path=raw_mesh_path,
+                quality_preset=job.quality_preset,  # type: ignore[arg-type]
+            )
+        elif backend == "sf3d":
             _update_job(db, job, "GENERATING", "Running Stable Fast 3D AI reconstruction")
             raw_mesh_path = output_dir / "raw_sf3d.glb"
             sf3d_service.reconstruct(
-                processed_image_path=final_input_path,
+                processed_image_path=processed_paths[0],
                 raw_output_path=raw_mesh_path,
             )
         else:
             _update_job(db, job, "GENERATING", "Running TripoSR AI 3D reconstruction")
             raw_mesh_path = output_dir / "raw_triposr.glb"
             triposr_service.reconstruct(
-                processed_image_path=final_input_path,
+                processed_image_path=processed_paths[0],
                 raw_output_path=raw_mesh_path,
                 quality_preset=job.quality_preset,  # type: ignore[arg-type]
             )
@@ -117,13 +181,12 @@ def run_generation_job(job_id: str) -> None:
         _update_job(db, job, "POSTPROCESSING", "Validating and normalizing 3D mesh")
         analysis = process_and_validate_mesh(raw_mesh_path, processed_glb_path)
 
-        base_name = Path(img_rec.original_filename).stem or f"Model_{model_id[:6]}"
         record = GeneratedModel(
             id=model_id,
             job_id=job.id,
             model_name=base_name,
-            original_image_path=str(original_path),
-            processed_image_path=str(final_input_path),
+            original_image_path=str(primary_original_path) if primary_original_path else None,
+            processed_image_path=str(processed_paths[0]),
             model_file_path=str(analysis.processed_glb_path),
             raw_model_file_path=str(raw_mesh_path),
             texture_available=analysis.texture_available,

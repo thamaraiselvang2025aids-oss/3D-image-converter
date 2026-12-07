@@ -38,6 +38,9 @@ class SystemCapabilitiesResponse(BaseModel):
     sf3d_available: bool = False
     sf3d_status_message: str = ""
     active_reconstruction_backend: str = "triposr"
+    text_to_3d_available: bool = False
+    text_to_3d_status_message: str = ""
+    multiview_available: bool = True
     rembg_available: bool
     demo_mode_fallback: bool
     supported_export_formats: list[str]

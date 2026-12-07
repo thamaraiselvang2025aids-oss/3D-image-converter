@@ -1,3 +1,4 @@
+import json
 import uuid
 from fastapi import APIRouter, BackgroundTasks, Depends
 from sqlalchemy.orm import Session
@@ -18,19 +19,33 @@ def start_generation(
     db: Session = Depends(get_db),
 ):
     if payload.demo_mode:
-        raise ValidationError("Demo Mode has been removed. Upload an image for AI 3D reconstruction.")
-    if not payload.image_id:
-        raise ValidationError("An uploaded image_id is required.")
-    img = db.query(UploadedImage).filter(UploadedImage.id == payload.image_id).first()
-    if not img:
-        raise NotFoundError(f"Uploaded image '{payload.image_id}' not found.")
+        raise ValidationError("Demo Mode has been removed. Upload an image or provide a text prompt for AI 3D reconstruction.")
+
+    clean_prompt = payload.text_prompt.strip() if payload.text_prompt else None
+    requested_ids = [img_id for img_id in (payload.image_ids or []) if img_id]
+    if payload.image_id and payload.image_id not in requested_ids:
+        requested_ids.insert(0, payload.image_id)
+
+    if not requested_ids and not clean_prompt:
+        raise ValidationError("Provide at least one uploaded image_id/image_ids or a text_prompt.")
+
+    if requested_ids:
+        found = {
+            row.id
+            for row in db.query(UploadedImage.id).filter(UploadedImage.id.in_(requested_ids)).all()
+        }
+        missing = [img_id for img_id in requested_ids if img_id not in found]
+        if missing:
+            raise NotFoundError(f"Uploaded image(s) not found: {', '.join(missing)}.")
 
     job_id = uuid.uuid4().hex
     job = GenerationJob(
         id=job_id,
-        image_id=payload.image_id,
+        image_id=requested_ids[0] if requested_ids else None,
+        image_ids=json.dumps(requested_ids) if requested_ids else None,
+        text_prompt=clean_prompt,
         status="QUEUED",
-        current_stage="Queued for processing",
+        current_stage="Queued for Text-to-3D generation" if clean_prompt and not requested_ids else "Queued for processing",
         quality_preset=payload.quality_preset,
         remove_background=payload.remove_background,
         is_demo=False,

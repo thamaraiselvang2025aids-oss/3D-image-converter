@@ -23,6 +23,8 @@ export interface UploadImageResponse {
 
 export interface GenerateRequest {
   image_id?: string;
+  image_ids?: string[];
+  text_prompt?: string;
   model_name?: string;
   remove_background: boolean;
   quality_preset: QualityPreset;
@@ -112,6 +114,12 @@ export interface SystemCapabilities {
   gpu_name: string | null;
   triposr_available: boolean;
   triposr_status_message: string;
+  sf3d_available?: boolean;
+  sf3d_status_message?: string;
+  active_reconstruction_backend?: string;
+  text_to_3d_available?: boolean;
+  text_to_3d_status_message?: string;
+  multiview_available?: boolean;
   rembg_available: boolean;
   demo_mode_fallback: boolean;
   supported_export_formats: string[];
