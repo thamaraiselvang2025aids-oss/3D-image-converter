@@ -64,7 +64,9 @@ export default function Footer() {
               </li>
               <li>
                 <a
-                  href="/docs"
+                  href="http://localhost:8000/docs"
+                  target="_blank"
+                  rel="noreferrer"
                   className="hover:text-white transition-colors"
                 >
                   API Reference (Swagger)
