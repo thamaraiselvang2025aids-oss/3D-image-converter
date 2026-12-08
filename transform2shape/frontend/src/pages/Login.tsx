@@ -7,6 +7,8 @@ import { useReducedMotion } from "../hooks/useReducedMotion";
 import { resolveApiUrl } from "../services/api";
 
 const USER_SESSION_KEY = "transform2shape-user";
+const DEMO_EMAIL = "demo@transform2shape.ai";
+const DEMO_PASSWORD = "demo123";
 
 export default function Login() {
   const navigate = useNavigate();
@@ -18,9 +20,28 @@ export default function Login() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const enterDemo = () => {
+    localStorage.setItem(
+      USER_SESSION_KEY,
+      JSON.stringify({
+        user: { id: "demo", name: "Demo User", email: DEMO_EMAIL },
+        token: "demo-session",
+      }),
+    );
+    navigate("/home", { replace: true });
+  };
+
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setError(null);
+    if (
+      mode === "login" &&
+      email.trim().toLowerCase() === DEMO_EMAIL &&
+      password === DEMO_PASSWORD
+    ) {
+      enterDemo();
+      return;
+    }
     setLoading(true);
     try {
       const endpoint = resolveApiUrl(
@@ -204,6 +225,33 @@ export default function Login() {
               <ArrowRight className="h-4 w-4" />
             </button>
           </form>
+
+          <div className="my-2.5 flex items-center gap-3 text-[10px] font-mono uppercase tracking-[0.16em] text-slate-400">
+            <span className="h-px flex-1 bg-white/10" />
+            Or quick demo
+            <span className="h-px flex-1 bg-white/10" />
+          </div>
+
+          <div className="mb-2 rounded-xl border border-white/[0.1] bg-white/[0.04] p-2.5 text-xs">
+            <div className="grid grid-cols-2 gap-2">
+              <p className="min-w-0 text-slate-400">
+                Email
+                <span className="mt-0.5 block truncate font-mono text-slate-200">{DEMO_EMAIL}</span>
+              </p>
+              <p className="text-slate-400">
+                Password
+                <span className="mt-0.5 block font-mono text-slate-200">{DEMO_PASSWORD}</span>
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={enterDemo}
+            className="w-full rounded-xl border border-violet-300/30 bg-violet-400/[0.1] px-4 py-2 text-sm font-semibold text-violet-100 transition hover:border-violet-300/50 hover:bg-violet-400/[0.16] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-200"
+          >
+            Continue with Demo Account
+          </button>
         </motion.section>
 
         <motion.div
