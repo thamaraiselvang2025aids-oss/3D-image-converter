@@ -35,9 +35,10 @@ export default function Login() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
       });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data?.detail || data?.message || "Authentication failed");
+      const text = await res.text();
+      const data = text ? JSON.parse(text) : null;
+      if (!res.ok || !data?.user) {
+        throw new Error(data?.detail || data?.message || `Auth failed (${res.status})`);
       }
       localStorage.setItem(USER_SESSION_KEY, JSON.stringify(data));
       navigate("/home", { replace: true });
