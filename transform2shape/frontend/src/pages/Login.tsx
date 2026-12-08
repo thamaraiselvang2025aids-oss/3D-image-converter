@@ -4,6 +4,7 @@ import { ArrowLeft, ArrowRight, LockKeyhole, UserPlus } from "lucide-react";
 import { motion } from "framer-motion";
 import { BrandLogo } from "../components/layout/Navbar";
 import { useReducedMotion } from "../hooks/useReducedMotion";
+import { resolveApiUrl } from "../services/api";
 
 const USER_SESSION_KEY = "transform2shape-user";
 
@@ -22,7 +23,9 @@ export default function Login() {
     setError(null);
     setLoading(true);
     try {
-      const endpoint = mode === "register" ? "/api/auth/register" : "/api/auth/login";
+      const endpoint = resolveApiUrl(
+        mode === "register" ? "/api/auth/register" : "/api/auth/login",
+      );
       const body =
         mode === "register"
           ? { name: name.trim(), email: email.trim(), password }
