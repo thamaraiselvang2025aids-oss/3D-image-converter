@@ -231,9 +231,9 @@ class TripoSRService:
 
         try:
             with torch.inference_mode():
-                scene_codes = model(pil_inputs, device=device)
-                if len(pil_inputs) > 1:
-                    scene_codes = scene_codes.mean(dim=0, keepdim=True)
+                # TripoSR triplanes are camera-aligned to the input view; averaging
+                # unaligned views smears features, so reconstruct from the primary view.
+                scene_codes = model([pil_inputs[0]], device=device)
                 meshes = model.extract_mesh(
                     scene_codes,
                     has_vertex_color=True,
