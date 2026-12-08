@@ -80,7 +80,18 @@ class TextToImageService:
             image = result.images[0]
             output_path.parent.mkdir(parents=True, exist_ok=True)
             image.save(output_path, format="PNG")
-            return output_path
+
+        # Free GPU VRAM so TripoSR/SF3D has full memory on 6GB cards
+        self._pipeline = None
+        self._active_device = None
+        try:
+            import torch
+
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
+        except Exception:
+            pass
+        return output_path
 
 
 text_to_image_service = TextToImageService()
