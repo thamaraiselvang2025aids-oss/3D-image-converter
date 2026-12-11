@@ -5,19 +5,37 @@ from fastapi import APIRouter, Depends
 from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 
+from app.api.routes.auth import get_optional_current_user
 from app.config import settings
 from app.core.errors import NotFoundError
 from app.db.database import get_db
-from app.db.models import GeneratedModel
+from app.db.models import GeneratedModel, User
 from app.schemas.history import HistoryItem, HistoryListResponse
 from app.schemas.model import ModelMetadataResponse, NormalizedDimensions
 
 router = APIRouter(tags=["models"])
 
 
+def _assert_model_access(m: GeneratedModel | None, current_user: User | None, model_id: str) -> GeneratedModel:
+    expected_user_id = current_user.id if current_user else None
+    if not m or m.user_id != expected_user_id:
+        raise NotFoundError(f"Model '{model_id}' not found.")
+    return m
+
+
 @router.get("/api/models/history", response_model=HistoryListResponse)
-def get_models_history(db: Session = Depends(get_db)):
-    models = db.query(GeneratedModel).order_by(GeneratedModel.created_at.desc()).all()
+def get_models_history(
+    db: Session = Depends(get_db),
+    current_user: User | None = Depends(get_optional_current_user),
+):
+    if not current_user:
+        return HistoryListResponse(items=[], total=0)
+    models = (
+        db.query(GeneratedModel)
+        .filter(GeneratedModel.user_id == current_user.id)
+        .order_by(GeneratedModel.created_at.desc())
+        .all()
+    )
     items = []
     for m in models:
         job_status = m.job.status if m.job else "COMPLETED"
@@ -43,10 +61,16 @@ def get_models_history(db: Session = Depends(get_db)):
 
 
 @router.get("/api/models/{model_id}", response_model=ModelMetadataResponse)
-def get_model_metadata(model_id: str, db: Session = Depends(get_db)):
-    m = db.query(GeneratedModel).filter(GeneratedModel.id == model_id).first()
-    if not m:
-        raise NotFoundError(f"Model '{model_id}' not found.")
+def get_model_metadata(
+    model_id: str,
+    db: Session = Depends(get_db),
+    current_user: User | None = Depends(get_optional_current_user),
+):
+    m = _assert_model_access(
+        db.query(GeneratedModel).filter(GeneratedModel.id == model_id).first(),
+        current_user,
+        model_id,
+    )
 
     val_details = json.loads(m.validation_details) if m.validation_details else {}
     norm_dims_raw = json.loads(m.normalized_dimensions) if m.normalized_dimensions else {"x": 1.0, "y": 1.0, "z": 1.0}
@@ -73,10 +97,16 @@ def get_model_metadata(model_id: str, db: Session = Depends(get_db)):
 
 
 @router.get("/api/models/{model_id}/preview")
-def preview_model_glb(model_id: str, db: Session = Depends(get_db)):
-    m = db.query(GeneratedModel).filter(GeneratedModel.id == model_id).first()
-    if not m:
-        raise NotFoundError(f"Model '{model_id}' not found.")
+def preview_model_glb(
+    model_id: str,
+    db: Session = Depends(get_db),
+    current_user: User | None = Depends(get_optional_current_user),
+):
+    m = _assert_model_access(
+        db.query(GeneratedModel).filter(GeneratedModel.id == model_id).first(),
+        current_user,
+        model_id,
+    )
     path = Path(m.model_file_path).resolve()
     if not path.exists():
         raise NotFoundError("Generated GLB file not found on disk.")
@@ -84,10 +114,16 @@ def preview_model_glb(model_id: str, db: Session = Depends(get_db)):
 
 
 @router.delete("/api/models/{model_id}")
-def delete_model(model_id: str, db: Session = Depends(get_db)):
-    m = db.query(GeneratedModel).filter(GeneratedModel.id == model_id).first()
-    if not m:
-        raise NotFoundError(f"Model '{model_id}' not found.")
+def delete_model(
+    model_id: str,
+    db: Session = Depends(get_db),
+    current_user: User | None = Depends(get_optional_current_user),
+):
+    m = _assert_model_access(
+        db.query(GeneratedModel).filter(GeneratedModel.id == model_id).first(),
+        current_user,
+        model_id,
+    )
 
     # Safely remove model output directory if inside OUTPUTS_DIR
     model_dir = (settings.OUTPUTS_DIR / m.id).resolve()

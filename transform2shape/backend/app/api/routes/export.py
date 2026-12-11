@@ -5,10 +5,11 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
+from app.api.routes.auth import get_optional_current_user
 from app.config import settings
 from app.core.errors import NotFoundError
 from app.db.database import get_db
-from app.db.models import GeneratedModel
+from app.db.models import GeneratedModel, User
 from app.services.export_service import export_model_file
 from app.services.printer_service import send_stl_to_printer
 
@@ -28,9 +29,11 @@ def export_model(
     fmt: str,
     scale_mm: float | None = Query(default=None, gt=0, le=5000),
     db: Session = Depends(get_db),
+    current_user: User | None = Depends(get_optional_current_user),
 ):
+    expected_user_id = current_user.id if current_user else None
     m = db.query(GeneratedModel).filter(GeneratedModel.id == model_id).first()
-    if not m:
+    if not m or m.user_id != expected_user_id:
         raise NotFoundError(f"Model '{model_id}' not found.")
 
     source_glb = Path(m.model_file_path)
@@ -57,9 +60,11 @@ def send_model_to_printer(
     model_id: str,
     payload: SendToPrinterRequest,
     db: Session = Depends(get_db),
+    current_user: User | None = Depends(get_optional_current_user),
 ):
+    expected_user_id = current_user.id if current_user else None
     m = db.query(GeneratedModel).filter(GeneratedModel.id == model_id).first()
-    if not m:
+    if not m or m.user_id != expected_user_id:
         raise NotFoundError(f"Model '{model_id}' not found.")
 
     source_glb = Path(m.model_file_path)

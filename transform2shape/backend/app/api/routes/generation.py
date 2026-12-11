@@ -3,10 +3,11 @@ import uuid
 from fastapi import APIRouter, BackgroundTasks, Depends
 from sqlalchemy.orm import Session
 
+from app.api.routes.auth import get_optional_current_user
 from app.core.errors import NotFoundError, ValidationError
 from app.core.job_manager import run_generation_job
 from app.db.database import get_db
-from app.db.models import GenerationJob, UploadedImage
+from app.db.models import GenerationJob, UploadedImage, User
 from app.schemas.job import GenerateRequest, GenerateResponse, JobStatusResponse
 
 router = APIRouter(tags=["generation"])
@@ -17,6 +18,7 @@ def start_generation(
     payload: GenerateRequest,
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
+    current_user: User | None = Depends(get_optional_current_user),
 ):
     if payload.demo_mode:
         raise ValidationError("Demo Mode has been removed. Upload an image or provide a text prompt for AI 3D reconstruction.")
@@ -30,10 +32,9 @@ def start_generation(
         raise ValidationError("Provide at least one uploaded image_id/image_ids or a text_prompt.")
 
     if requested_ids:
-        found = {
-            row.id
-            for row in db.query(UploadedImage.id).filter(UploadedImage.id.in_(requested_ids)).all()
-        }
+        expected_user_id = current_user.id if current_user else None
+        rows = db.query(UploadedImage).filter(UploadedImage.id.in_(requested_ids)).all()
+        found = {row.id for row in rows if row.user_id == expected_user_id}
         missing = [img_id for img_id in requested_ids if img_id not in found]
         if missing:
             raise NotFoundError(f"Uploaded image(s) not found: {', '.join(missing)}.")
@@ -41,6 +42,7 @@ def start_generation(
     job_id = uuid.uuid4().hex
     job = GenerationJob(
         id=job_id,
+        user_id=current_user.id if current_user else None,
         image_id=requested_ids[0] if requested_ids else None,
         image_ids=json.dumps(requested_ids) if requested_ids else None,
         text_prompt=clean_prompt,
@@ -65,9 +67,14 @@ def start_generation(
 
 
 @router.get("/api/status/{job_id}", response_model=JobStatusResponse)
-def get_job_status(job_id: str, db: Session = Depends(get_db)):
+def get_job_status(
+    job_id: str,
+    db: Session = Depends(get_db),
+    current_user: User | None = Depends(get_optional_current_user),
+):
+    expected_user_id = current_user.id if current_user else None
     job = db.query(GenerationJob).filter(GenerationJob.id == job_id).first()
-    if not job:
+    if not job or job.user_id != expected_user_id:
         raise NotFoundError(f"Generation job '{job_id}' not found.")
 
     return JobStatusResponse(

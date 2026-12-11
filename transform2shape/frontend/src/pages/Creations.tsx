@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { Box, Download, ExternalLink, Search, Trash2, Plus } from "lucide-react";
 import Navbar from "../components/layout/Navbar";
@@ -6,11 +6,13 @@ import Footer from "../components/layout/Footer";
 import KineticWords from "../components/ui/KineticWords";
 import InteractiveTiltCard from "../components/ui/InteractiveTiltCard";
 import PageBackdrop from "../components/layout/PageBackdrop";
+import { useAuth } from "../context/AuthContext";
 import { deleteModel, getExportUrl, getModelHistory, resolveApiUrl } from "../services/api";
 import { formatBytes, formatDate, formatNumber } from "../utils/format";
 import type { HistoryItem } from "../types/generation";
 
 export default function Creations() {
+  const { user, isAuthenticated } = useAuth();
   const [items, setItems] = useState<HistoryItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
@@ -18,7 +20,12 @@ export default function Creations() {
   const [sortBy, setSortBy] = useState<"newest" | "oldest" | "polygons">("newest");
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
-  const loadHistory = async () => {
+  const loadHistory = useCallback(async () => {
+    if (!isAuthenticated || !user) {
+      setItems([]);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     try {
       const res = await getModelHistory();
@@ -28,11 +35,13 @@ export default function Creations() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [isAuthenticated, user]);
 
   useEffect(() => {
+    setItems([]);
+    setConfirmDeleteId(null);
     loadHistory();
-  }, []);
+  }, [loadHistory]);
 
   const filtered = useMemo(() => {
     return items

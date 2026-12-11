@@ -36,3 +36,7 @@ def init_db() -> None:
                 conn.execute(text("ALTER TABLE generation_jobs ADD COLUMN image_ids TEXT"))
             if "text_prompt" not in cols:
                 conn.execute(text("ALTER TABLE generation_jobs ADD COLUMN text_prompt TEXT"))
+            for table_name in ("uploaded_images", "generation_jobs", "generated_models"):
+                table_cols = {row[1] for row in conn.execute(text(f"PRAGMA table_info({table_name})"))}
+                if "user_id" not in table_cols:
+                    conn.execute(text(f"ALTER TABLE {table_name} ADD COLUMN user_id TEXT"))

@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Menu, X, Sparkles } from "lucide-react";
 import { AnimatePresence, motion } from "framer-motion";
+import { useAuth } from "../../context/AuthContext";
 
 export function BrandLogo() {
   return (
@@ -44,6 +45,14 @@ export default function Navbar() {
   const [scrolled, setScrolled] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const location = useLocation();
+  const navigate = useNavigate();
+  const { user, isAuthenticated, logout } = useAuth();
+
+  const handleLogout = async () => {
+    setMobileOpen(false);
+    await logout();
+    navigate("/login", { replace: true });
+  };
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 20);
@@ -116,12 +125,30 @@ export default function Navbar() {
           </nav>
 
           <div className="hidden md:flex items-center gap-3">
-            <Link
-              to="/login"
-              className="rounded-lg px-3.5 py-2 text-sm font-medium text-slate-300 hover:text-white hover:bg-white/[0.05] transition-colors"
-            >
-              Sign In
-            </Link>
+            {isAuthenticated && user ? (
+              <>
+                <span
+                  title={user.email}
+                  className="max-w-[180px] truncate text-xs font-mono text-slate-300"
+                >
+                  {user.email}
+                </span>
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  className="rounded-lg px-3.5 py-2 text-sm font-medium text-slate-300 hover:text-white hover:bg-white/[0.05] transition-colors"
+                >
+                  Sign Out
+                </button>
+              </>
+            ) : (
+              <Link
+                to="/login"
+                className="rounded-lg px-3.5 py-2 text-sm font-medium text-slate-300 hover:text-white hover:bg-white/[0.05] transition-colors"
+              >
+                Sign In
+              </Link>
+            )}
             <Link
               to="/studio"
               data-magnetic
@@ -169,12 +196,22 @@ export default function Navbar() {
               My Creations
             </Link>
             <div className="pt-3 border-t border-white/[0.08] flex items-center gap-3">
-              <Link
-                to="/login"
-                className="flex-1 rounded-lg border border-white/10 py-2 text-sm text-slate-300 hover:text-white"
-              >
-                Sign In
-              </Link>
+              {isAuthenticated && user ? (
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  className="flex-1 rounded-lg border border-white/10 py-2 text-sm text-slate-300 hover:text-white"
+                >
+                  Sign Out
+                </button>
+              ) : (
+                <Link
+                  to="/login"
+                  className="flex-1 rounded-lg border border-white/10 py-2 text-sm text-slate-300 hover:text-white"
+                >
+                  Sign In
+                </Link>
+              )}
               <Link
                 to="/studio"
                 data-magnetic

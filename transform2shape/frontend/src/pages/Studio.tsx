@@ -11,6 +11,7 @@ import ModelStats from "../components/studio/ModelStats";
 import ExportPanel from "../components/studio/ExportPanel";
 import ProcessingStatus from "../components/studio/ProcessingStatus";
 import ToastContainer, { type ToastMessage } from "../components/ui/Toast";
+import { useAuth } from "../context/AuthContext";
 import {
   getCapabilities,
   getModelMetadata,
@@ -63,6 +64,7 @@ function ServiceIndicator({
 }
 
 export default function Studio() {
+  const { user } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const [capabilities, setCapabilities] = useState<SystemCapabilities | null>(null);
   const [backendState, setBackendState] = useState<ServiceState>("checking");
@@ -111,6 +113,16 @@ export default function Studio() {
   }, [addToast]);
 
   useEffect(() => {
+    setUploadedImages([]);
+    setModel(null);
+    setJobId(null);
+    setJobStatus(null);
+    setCurrentStage("");
+    setErrorMessage(null);
+    setTextPrompt("");
+  }, [user?.id]);
+
+  useEffect(() => {
     const paramModelId = searchParams.get("modelId");
     if (paramModelId) {
       getModelMetadata(paramModelId)
@@ -123,7 +135,7 @@ export default function Studio() {
           addToast("error", err instanceof Error ? err.message : "Failed to load model");
         });
     }
-  }, [searchParams, addToast]);
+  }, [searchParams, user?.id, addToast]);
 
   const handleFilesSelected = async (files: File[], append = false) => {
     setIsUploading(true);

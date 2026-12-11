@@ -1,67 +1,61 @@
 import { FormEvent, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { ArrowLeft, ArrowRight, LockKeyhole, UserPlus } from "lucide-react";
+import { ArrowLeft, ArrowRight, Eye, EyeOff, LockKeyhole, UserPlus } from "lucide-react";
 import { motion } from "framer-motion";
 import { BrandLogo } from "../components/layout/Navbar";
+import { useAuth, type AuthSession } from "../context/AuthContext";
 import { useReducedMotion } from "../hooks/useReducedMotion";
 import { resolveApiUrl } from "../services/api";
 
-const USER_SESSION_KEY = "transform2shape-user";
-const DEMO_EMAIL = "demo@transform2shape.ai";
-const DEMO_PASSWORD = "demo123";
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export default function Login() {
   const navigate = useNavigate();
+  const { loginWithResponse } = useAuth();
   const reducedMotion = useReducedMotion();
   const [mode, setMode] = useState<"login" | "register">("login");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  const enterDemo = () => {
-    localStorage.setItem(
-      USER_SESSION_KEY,
-      JSON.stringify({
-        user: { id: "demo", name: "Demo User", email: DEMO_EMAIL },
-        token: "demo-session",
-      }),
-    );
-    navigate("/home", { replace: true });
-  };
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setError(null);
-    if (
-      mode === "login" &&
-      email.trim().toLowerCase() === DEMO_EMAIL &&
-      password === DEMO_PASSWORD
-    ) {
-      enterDemo();
+    const normalizedEmail = email.trim().toLowerCase();
+    if (!EMAIL_PATTERN.test(normalizedEmail)) {
+      setError("Please enter a valid email address.");
       return;
     }
     setLoading(true);
     try {
       const endpoint = resolveApiUrl(
         mode === "register" ? "/api/auth/register" : "/api/auth/login",
+        false,
       );
       const body =
         mode === "register"
-          ? { name: name.trim(), email: email.trim(), password }
-          : { email: email.trim(), password };
+          ? { name: name.trim(), email: normalizedEmail, password }
+          : { email: normalizedEmail, password };
       const res = await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
       });
       const text = await res.text();
-      const data = text ? JSON.parse(text) : null;
-      if (!res.ok || !data?.user) {
+      const data = (text ? JSON.parse(text) : null) as Partial<AuthSession> & {
+        detail?: string;
+        message?: string;
+      } | null;
+      if (!res.ok || !data?.user?.id || !data?.user?.email || !data?.token) {
         throw new Error(data?.detail || data?.message || `Auth failed (${res.status})`);
       }
-      localStorage.setItem(USER_SESSION_KEY, JSON.stringify(data));
+      loginWithResponse({
+        user: data.user,
+        token: data.token,
+      });
       navigate("/home", { replace: true });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Authentication failed");
@@ -198,16 +192,27 @@ export default function Login() {
               <label htmlFor="login-password" className="mb-1 block text-sm font-medium text-slate-200">
                 Password
               </label>
-              <input
-                id="login-password"
-                type="password"
-                autoComplete="current-password"
-                required
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-                className="w-full rounded-xl border border-white/10 bg-[#080D19]/75 px-4 py-2 text-sm text-white outline-none transition placeholder:text-slate-500 focus:border-violet-300/50 focus:ring-2 focus:ring-violet-400/15"
-                placeholder="Enter your password"
-              />
+              <div className="relative">
+                <input
+                  id="login-password"
+                  type={showPassword ? "text" : "password"}
+                  autoComplete="current-password"
+                  required
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                  className="w-full rounded-xl border border-white/10 bg-[#080D19]/75 px-4 py-2 pr-10 text-sm text-white outline-none transition placeholder:text-slate-500 focus:border-violet-300/50 focus:ring-2 focus:ring-violet-400/15"
+                  placeholder="Enter your password"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  aria-pressed={showPassword}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 transition-colors hover:text-white focus-visible:outline-none focus-visible:text-white"
+                >
+                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </div>
             </div>
 
             {error && (
@@ -225,33 +230,6 @@ export default function Login() {
               <ArrowRight className="h-4 w-4" />
             </button>
           </form>
-
-          <div className="my-2.5 flex items-center gap-3 text-[10px] font-mono uppercase tracking-[0.16em] text-slate-400">
-            <span className="h-px flex-1 bg-white/10" />
-            Or quick demo
-            <span className="h-px flex-1 bg-white/10" />
-          </div>
-
-          <div className="mb-2 rounded-xl border border-white/[0.1] bg-white/[0.04] p-2.5 text-xs">
-            <div className="grid grid-cols-2 gap-2">
-              <p className="min-w-0 text-slate-400">
-                Email
-                <span className="mt-0.5 block truncate font-mono text-slate-200">{DEMO_EMAIL}</span>
-              </p>
-              <p className="text-slate-400">
-                Password
-                <span className="mt-0.5 block font-mono text-slate-200">{DEMO_PASSWORD}</span>
-              </p>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={enterDemo}
-            className="w-full rounded-xl border border-violet-300/30 bg-violet-400/[0.1] px-4 py-2 text-sm font-semibold text-violet-100 transition hover:border-violet-300/50 hover:bg-violet-400/[0.16] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-200"
-          >
-            Continue with Demo Account
-          </button>
         </motion.section>
 
         <motion.div

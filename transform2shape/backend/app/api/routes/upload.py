@@ -4,10 +4,11 @@ from fastapi import APIRouter, Depends, File, UploadFile
 from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 
+from app.api.routes.auth import get_optional_current_user
 from app.config import settings
 from app.core.errors import NotFoundError
 from app.db.database import get_db
-from app.db.models import UploadedImage
+from app.db.models import UploadedImage, User
 from app.schemas.job import UploadImageResponse
 from app.services.background_removal import remove_background_if_requested
 from app.services.image_validation import validate_upload_file
@@ -16,10 +17,18 @@ from app.services.opencv_preprocess import preprocess_image_opencv
 router = APIRouter(tags=["upload"])
 
 
+def _assert_upload_access(record: UploadedImage | None, current_user: User | None) -> UploadedImage:
+    expected_user_id = current_user.id if current_user else None
+    if not record or record.user_id != expected_user_id:
+        raise NotFoundError("Uploaded image not found.")
+    return record
+
+
 @router.post("/api/upload", response_model=UploadImageResponse)
 async def upload_image(
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
+    current_user: User | None = Depends(get_optional_current_user),
 ):
     file_bytes = await file.read()
     image_id, ext, width, height, warnings = validate_upload_file(
@@ -34,6 +43,7 @@ async def upload_image(
 
     record = UploadedImage(
         id=image_id,
+        user_id=current_user.id if current_user else None,
         original_filename=Path(file.filename or safe_filename).name,
         original_path=str(original_path),
         mime_type=file.content_type or "image/png",
@@ -58,10 +68,15 @@ async def upload_image(
 
 
 @router.get("/api/uploads/{image_id}")
-def get_uploaded_image(image_id: str, db: Session = Depends(get_db)):
-    record = db.query(UploadedImage).filter(UploadedImage.id == image_id).first()
-    if not record:
-        raise NotFoundError("Uploaded image not found.")
+def get_uploaded_image(
+    image_id: str,
+    db: Session = Depends(get_db),
+    current_user: User | None = Depends(get_optional_current_user),
+):
+    record = _assert_upload_access(
+        db.query(UploadedImage).filter(UploadedImage.id == image_id).first(),
+        current_user,
+    )
     path = Path(record.original_path).resolve()
     if not path.exists() or settings.UPLOADS_DIR.resolve() not in path.parents:
         raise NotFoundError("Image file not found on disk.")
@@ -69,14 +84,20 @@ def get_uploaded_image(image_id: str, db: Session = Depends(get_db)):
 
 
 @router.post("/api/uploads/{image_id}/preview-preprocess")
-def preview_preprocess(image_id: str, remove_background: bool = True, db: Session = Depends(get_db)):
+def preview_preprocess(
+    image_id: str,
+    remove_background: bool = True,
+    db: Session = Depends(get_db),
+    current_user: User | None = Depends(get_optional_current_user),
+):
     """
     Generate and return a before/after preprocessed image preview (e.g. rembg background removal)
     without modifying the original uploaded image.
     """
-    record = db.query(UploadedImage).filter(UploadedImage.id == image_id).first()
-    if not record:
-        raise NotFoundError("Uploaded image not found.")
+    record = _assert_upload_access(
+        db.query(UploadedImage).filter(UploadedImage.id == image_id).first(),
+        current_user,
+    )
     original_path = Path(record.original_path)
     if not original_path.exists():
         raise NotFoundError("Original image file missing.")
@@ -101,9 +122,16 @@ def preview_preprocess(image_id: str, remove_background: bool = True, db: Sessio
 
 
 @router.get("/api/uploads/{image_id}/processed")
-def get_processed_image(image_id: str, db: Session = Depends(get_db)):
-    record = db.query(UploadedImage).filter(UploadedImage.id == image_id).first()
-    if not record or not record.processed_path:
+def get_processed_image(
+    image_id: str,
+    db: Session = Depends(get_db),
+    current_user: User | None = Depends(get_optional_current_user),
+):
+    record = _assert_upload_access(
+        db.query(UploadedImage).filter(UploadedImage.id == image_id).first(),
+        current_user,
+    )
+    if not record.processed_path:
         raise NotFoundError("Processed image preview not found.")
     path = Path(record.processed_path).resolve()
     if not path.exists() or settings.UPLOADS_DIR.resolve() not in path.parents:

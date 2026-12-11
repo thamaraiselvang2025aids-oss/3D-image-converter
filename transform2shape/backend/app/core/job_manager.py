@@ -183,6 +183,7 @@ def run_generation_job(job_id: str) -> None:
 
         record = GeneratedModel(
             id=model_id,
+            user_id=job.user_id,
             job_id=job.id,
             model_name=base_name,
             original_image_path=str(primary_original_path) if primary_original_path else None,
